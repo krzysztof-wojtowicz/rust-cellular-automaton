@@ -140,127 +140,84 @@ impl<C: Cell> fmt::Display for Grid<C> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::neighbourhood::Neighbourhood;
-
-    #[derive(Debug, Clone, PartialEq, Default)]
-    enum Bit {
-        #[default]
-        Off,
-        On,
-    }
-
-    impl Cell for Bit {
-        fn to_char(&self) -> char {
-            match self {
-                Bit::Off => '.',
-                Bit::On => '#',
-            }
-        }
-
-        fn from_char(c: char) -> Option<Self> {
-            match c {
-                '.' => Some(Bit::Off),
-                '#' => Some(Bit::On),
-                _ => None,
-            }
-        }
-    }
-
-    /// Turns on if any Moore neighbour is on.
-    struct AnyNeighbourOn;
-
-    impl Rule<Bit> for AnyNeighbourOn {
-        fn neighbourhood(&self) -> Neighbourhood {
-            Neighbourhood::Moore
-        }
-
-        fn next_state(&self, _cell: &Bit, neighbours: &[Bit]) -> Bit {
-            if neighbours.contains(&Bit::On) { Bit::On } else { Bit::Off }
-        }
-    }
-
-    /// Copies the state of the left neighbour (VonNeumann index 3).
-    struct CopyFromLeft;
-
-    impl Rule<Bit> for CopyFromLeft {
-        fn neighbourhood(&self) -> Neighbourhood {
-            Neighbourhood::VonNeumann
-        }
-
-        fn next_state(&self, _cell: &Bit, neighbours: &[Bit]) -> Bit {
-            neighbours.get(3).cloned().unwrap_or_default()
-        }
-    }
-
-    fn grid_with_on(width: usize, height: usize, edge: EdgeMode, on: &[(usize, usize)]) -> Grid<Bit> {
-        let mut grid = Grid::new(width, height, edge).unwrap();
-        for &(x, y) in on {
-            grid.set(x, y, Bit::On).unwrap();
-        }
-        grid
-    }
+    use crate::test_utils::{AnyNeighbourOn, Bit, CopyFromLeft, grid};
 
     #[test]
     fn new_fills_with_default() {
         let grid: Grid<Bit> = Grid::new(3, 2, EdgeMode::Dead).unwrap();
         assert_eq!((grid.width(), grid.height()), (3, 2));
-        assert_eq!(grid.get(2, 1).unwrap(), &Bit::Off);
+        assert_eq!(grid.to_string(), "...\n...\n");
     }
 
     #[test]
     fn new_rejects_zero_size() {
         let result: Result<Grid<Bit>> = Grid::new(0, 5, EdgeMode::Dead);
-        assert!(matches!(result, Err(Error::InvalidSize { width: 0, height: 5 })));
+        assert!(matches!(
+            result,
+            Err(Error::InvalidSize {
+                width: 0,
+                height: 5
+            })
+        ));
     }
 
     #[test]
     fn set_then_get() {
-        let grid = grid_with_on(3, 3, EdgeMode::Dead, &[(2, 1)]);
+        let mut grid = grid("...\n...", EdgeMode::Dead);
+        grid.set(2, 1, Bit::On).unwrap();
         assert_eq!(grid.get(2, 1).unwrap(), &Bit::On);
-        assert_eq!(grid.get(1, 2).unwrap(), &Bit::Off);
+        assert_eq!(grid.get(1, 1).unwrap(), &Bit::Off);
     }
 
     #[test]
     fn get_out_of_bounds() {
-        let grid: Grid<Bit> = Grid::new(3, 2, EdgeMode::Dead).unwrap();
-        assert!(matches!(grid.get(3, 0), Err(Error::OutOfBounds { x: 3, y: 0, .. })));
+        let grid = grid("...\n...", EdgeMode::Dead);
+        assert!(matches!(
+            grid.get(3, 0),
+            Err(Error::OutOfBounds { x: 3, y: 0, .. })
+        ));
         assert!(matches!(grid.get(0, 2), Err(Error::OutOfBounds { .. })));
     }
 
     #[test]
     fn set_out_of_bounds() {
-        let mut grid: Grid<Bit> = Grid::new(3, 2, EdgeMode::Dead).unwrap();
-        assert!(matches!(grid.set(5, 5, Bit::On), Err(Error::OutOfBounds { .. })));
+        let mut grid = grid("...\n...", EdgeMode::Dead);
+        assert!(matches!(
+            grid.set(5, 5, Bit::On),
+            Err(Error::OutOfBounds { .. })
+        ));
     }
 
     #[test]
     fn display_prints_one_line_per_row() {
-        let grid = grid_with_on(3, 2, EdgeMode::Dead, &[(0, 0), (2, 1)]);
-        assert_eq!(grid.to_string(), "#..\n..#\n");
+        assert_eq!(grid("#..\n..#", EdgeMode::Dead).to_string(), "#..\n..#\n");
     }
 
     #[test]
     fn dead_edges_do_not_wrap() {
-        let next = grid_with_on(3, 3, EdgeMode::Dead, &[(0, 0)]).step(&AnyNeighbourOn);
+        let next = grid("#..\n...\n...", EdgeMode::Dead).step(&AnyNeighbourOn);
         assert_eq!(next.to_string(), ".#.\n##.\n...\n");
     }
 
     #[test]
     fn wrap_edges_form_a_torus() {
-        let next = grid_with_on(4, 4, EdgeMode::Wrap, &[(0, 0)]).step(&AnyNeighbourOn);
+        let next = grid("#...\n....\n....\n....", EdgeMode::Wrap).step(&AnyNeighbourOn);
         assert_eq!(next.to_string(), ".#.#\n##.#\n....\n##.#\n");
     }
 
     #[test]
     fn step_uses_only_previous_generation() {
         // Updating in place would smear the cell across the whole row.
-        let next = grid_with_on(4, 1, EdgeMode::Dead, &[(0, 0)]).step(&CopyFromLeft);
+        let next = grid("#...", EdgeMode::Dead).step(&CopyFromLeft);
         assert_eq!(next.to_string(), ".#..\n");
     }
 
     #[test]
     fn step_keeps_size_and_edge() {
-        let next = grid_with_on(5, 2, EdgeMode::Wrap, &[]).step(&CopyFromLeft);
-        assert_eq!((next.width(), next.height(), next.edge()), (5, 2, EdgeMode::Wrap));
+        let next = grid(".....\n.....", EdgeMode::Wrap).step(&CopyFromLeft);
+        assert_eq!(
+            (next.width(), next.height(), next.edge()),
+            (5, 2, EdgeMode::Wrap)
+        );
     }
 }

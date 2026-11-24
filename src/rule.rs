@@ -20,43 +20,7 @@ pub trait Rule<C: Cell> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[derive(Debug, Clone, PartialEq, Default)]
-    enum Bit {
-        #[default]
-        Off,
-        On,
-    }
-
-    impl Cell for Bit {
-        fn to_char(&self) -> char {
-            match self {
-                Bit::Off => '.',
-                Bit::On => '#',
-            }
-        }
-
-        fn from_char(c: char) -> Option<Self> {
-            match c {
-                '.' => Some(Bit::Off),
-                '#' => Some(Bit::On),
-                _ => None,
-            }
-        }
-    }
-
-    /// A cell turns on if its upper neighbour is on.
-    struct CopyFromAbove;
-
-    impl Rule<Bit> for CopyFromAbove {
-        fn neighbourhood(&self) -> Neighbourhood {
-            Neighbourhood::VonNeumann
-        }
-
-        fn next_state(&self, _cell: &Bit, neighbours: &[Bit]) -> Bit {
-            neighbours[0].clone()
-        }
-    }
+    use crate::test_utils::{Bit, CopyFromAbove};
 
     #[test]
     fn rule_reports_its_neighbourhood() {
