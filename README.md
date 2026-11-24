@@ -9,8 +9,22 @@ The project deadline is 03.12.2026
 
 ## Project structure
 
-- `src/` – the application code
-- `data/` - sample data for simulations
+```
+src/
+├── lib.rs            # library root: module declarations and re-exports
+├── error.rs          # Error enum and Result alias
+├── cell.rs           # Cell trait: state of a single cell
+├── neighbourhood.rs  # Neighbourhood enum (Moore, VonNeumann) and neighbour offsets
+├── rule.rs           # Rule trait: next state of a cell from its neighbours
+├── grid.rs           # Grid<C> and EdgeMode (Dead, Wrap): get/set, step, Display
+├── simulation.rs     # Simulation<C, R>: grid, rule and generation counter
+├── test_utils.rs     # helpers shared by unit tests (test builds only)
+└── main.rs           # terminal application
+data/                 # sample patterns for simulations
+```
+
+The library (`lib.rs` and its modules) contains all simulation logic;
+the application (`main.rs`) only parses arguments, runs the main loop and prints to the terminal.
 
 ---
 
