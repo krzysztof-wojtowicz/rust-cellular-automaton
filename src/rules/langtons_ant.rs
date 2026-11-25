@@ -3,6 +3,7 @@
 use crate::cell::Cell;
 use crate::neighbourhood::Neighbourhood;
 use crate::rule::Rule;
+use rand::{Rng, RngExt};
 
 /// State of a Langton's Ant cell: its colour and, optionally, an ant facing
 /// one of four directions.
@@ -64,6 +65,22 @@ impl Cell for AntCell {
             'D' => Some(AntCell::BlackAntDown),
             'L' => Some(AntCell::BlackAntLeft),
             _ => None,
+        }
+    }
+
+    fn random<R: Rng>(rng: &mut R) -> Self {
+        // White background; on 1% of cells an ant facing a random direction.
+        // Ants start only on white cells, like in the classic setup.
+        if rng.random_bool(0.01) {
+            [
+                AntCell::WhiteAntUp,
+                AntCell::WhiteAntRight,
+                AntCell::WhiteAntDown,
+                AntCell::WhiteAntLeft,
+            ][rng.random_range(0..4)]
+            .clone()
+        } else {
+            AntCell::White
         }
     }
 }
@@ -132,6 +149,8 @@ mod tests {
     use super::*;
     use crate::grid::{EdgeMode, Grid};
     use AntCell::*;
+    use rand::SeedableRng;
+    use rand::rngs::StdRng;
 
     const ALL: [AntCell; 10] = [
         White,
@@ -280,5 +299,34 @@ mod tests {
     fn unknown_char_is_rejected() {
         assert_eq!(AntCell::from_char('x'), None);
         assert_eq!(AntCell::from_char('V'), None);
+    }
+
+    /// Fraction of `n` seeded random cells for which `pred` holds.
+    fn random_fraction(n: usize, pred: impl Fn(&AntCell) -> bool) -> f64 {
+        let mut rng = StdRng::seed_from_u64(42);
+        let hits = (0..n).filter(|_| pred(&AntCell::random(&mut rng))).count();
+        hits as f64 / n as f64
+    }
+
+    #[test]
+    fn random_is_white_or_ant_on_white() {
+        let allowed = [White, WhiteAntUp, WhiteAntRight, WhiteAntDown, WhiteAntLeft];
+        assert_eq!(random_fraction(10_000, |c| allowed.contains(c)), 1.0);
+    }
+
+    #[test]
+    fn random_puts_ant_on_about_1_percent() {
+        let ants = random_fraction(100_000, |c| *c != White);
+        assert!((0.008..=0.012).contains(&ants), "{ants}");
+    }
+
+    #[test]
+    fn random_ants_face_every_direction() {
+        for direction in [WhiteAntUp, WhiteAntRight, WhiteAntDown, WhiteAntLeft] {
+            assert!(
+                random_fraction(100_000, |c| *c == direction) > 0.0,
+                "{direction:?}"
+            );
+        }
     }
 }

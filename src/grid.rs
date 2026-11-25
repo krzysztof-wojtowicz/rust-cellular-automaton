@@ -1,5 +1,6 @@
 //! Generic grid of cells with configurable edge behaviour
 
+use rand::Rng;
 use std::fmt;
 use std::path::Path;
 
@@ -75,6 +76,21 @@ impl<C: Cell> Grid<C> {
     /// Grid read from a pattern file (see [`Grid::from_text`]).
     pub fn from_file(path: impl AsRef<Path>, edge: EdgeMode) -> Result<Self> {
         Self::from_text(&std::fs::read_to_string(path)?, edge)
+    }
+
+    /// Grid of the given size with every cell drawn by [`Cell::random`].
+    ///
+    /// The same seeded `rng` always gives the same grid.
+    /// Fails with `InvalidSize` like [`Grid::new`].
+    pub fn random<R: Rng>(
+        width: usize,
+        height: usize,
+        edge: EdgeMode,
+        rng: &mut R,
+    ) -> Result<Self> {
+        let mut grid = Self::new(width, height, edge)?;
+        grid.cells.fill_with(|| C::random(rng));
+        Ok(grid)
     }
 
     /// Copies `pattern` so that its top-left corner lands at `(x, y)`.
@@ -211,6 +227,8 @@ mod tests {
     use crate::rules::game_of_life::LifeCell;
     use crate::rules::langtons_ant::AntCell;
     use crate::test_utils::{AnyNeighbourOn, Bit, CopyFromLeft, grid};
+    use rand::SeedableRng;
+    use rand::rngs::StdRng;
 
     #[test]
     fn new_fills_with_default() {
@@ -446,5 +464,55 @@ mod tests {
             (next.width(), next.height(), next.edge()),
             (5, 2, EdgeMode::Wrap)
         );
+    }
+
+    #[test]
+    fn random_has_requested_size_and_edge() {
+        let mut rng = StdRng::seed_from_u64(42);
+        let grid: Grid<Bit> = Grid::random(7, 3, EdgeMode::Wrap, &mut rng).unwrap();
+        assert_eq!(
+            (grid.width(), grid.height(), grid.edge()),
+            (7, 3, EdgeMode::Wrap)
+        );
+    }
+
+    #[test]
+    fn random_rejects_zero_size() {
+        let mut rng = StdRng::seed_from_u64(42);
+        let result: Result<Grid<Bit>> = Grid::random(4, 0, EdgeMode::Dead, &mut rng);
+        assert!(matches!(
+            result,
+            Err(Error::InvalidSize {
+                width: 4,
+                height: 0
+            })
+        ));
+    }
+
+    #[test]
+    fn random_same_seed_gives_same_grid() {
+        let a: Grid<Bit> =
+            Grid::random(20, 20, EdgeMode::Dead, &mut StdRng::seed_from_u64(7)).unwrap();
+        let b: Grid<Bit> =
+            Grid::random(20, 20, EdgeMode::Dead, &mut StdRng::seed_from_u64(7)).unwrap();
+        assert_eq!(a, b);
+    }
+
+    #[test]
+    fn random_different_seeds_give_different_grids() {
+        let a: Grid<Bit> =
+            Grid::random(20, 20, EdgeMode::Dead, &mut StdRng::seed_from_u64(1)).unwrap();
+        let b: Grid<Bit> =
+            Grid::random(20, 20, EdgeMode::Dead, &mut StdRng::seed_from_u64(2)).unwrap();
+        assert_ne!(a, b);
+    }
+
+    #[test]
+    fn random_uses_cell_distribution() {
+        // Bit::random is on with probability 30%; the grid must not be uniform.
+        let mut rng = StdRng::seed_from_u64(42);
+        let grid: Grid<Bit> = Grid::random(100, 100, EdgeMode::Dead, &mut rng).unwrap();
+        let on = grid.to_string().chars().filter(|&c| c == '#').count();
+        assert!((2_700..=3_300).contains(&on), "{on} cells on");
     }
 }

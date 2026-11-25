@@ -3,6 +3,7 @@
 use crate::cell::Cell;
 use crate::neighbourhood::Neighbourhood;
 use crate::rule::Rule;
+use rand::{Rng, RngExt};
 
 /// State of a Game of Life cell.
 ///
@@ -29,6 +30,15 @@ impl Cell for LifeCell {
             '.' => Some(LifeCell::Dead),
             '#' => Some(LifeCell::Alive),
             _ => None,
+        }
+    }
+
+    fn random<R: Rng>(rng: &mut R) -> Self {
+        // Alive with probability 30%: dense enough for activity,
+        // sparse enough not to die out of overcrowding at once.
+        match rng.random_bool(0.3) {
+            true => LifeCell::Alive,
+            false => LifeCell::Dead,
         }
     }
 }
@@ -59,6 +69,8 @@ impl Rule<LifeCell> for GameOfLife {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rand::SeedableRng;
+    use rand::rngs::StdRng;
 
     /// Eight Moore neighbours, the first `alive` of which are alive.
     fn neighbours(alive: usize) -> Vec<LifeCell> {
@@ -134,5 +146,18 @@ mod tests {
     fn unknown_char_is_rejected() {
         assert_eq!(LifeCell::from_char('x'), None);
         assert_eq!(LifeCell::from_char('o'), None);
+    }
+
+    /// Fraction of `n` seeded random cells for which `pred` holds.
+    fn random_fraction(n: usize, pred: impl Fn(&LifeCell) -> bool) -> f64 {
+        let mut rng = StdRng::seed_from_u64(42);
+        let hits = (0..n).filter(|_| pred(&LifeCell::random(&mut rng))).count();
+        hits as f64 / n as f64
+    }
+
+    #[test]
+    fn random_is_alive_about_30_percent() {
+        let alive = random_fraction(10_000, |c| *c == LifeCell::Alive);
+        assert!((0.27..=0.33).contains(&alive), "{alive}");
     }
 }

@@ -3,6 +3,7 @@
 use crate::cell::Cell;
 use crate::neighbourhood::Neighbourhood;
 use crate::rule::Rule;
+use rand::{Rng, RngExt};
 
 /// State of a Brian's Brain cell.
 ///
@@ -33,6 +34,15 @@ impl Cell for BrainCell {
             '#' => Some(BrainCell::On),
             'o' => Some(BrainCell::Dying),
             _ => None,
+        }
+    }
+
+    fn random<R: Rng>(rng: &mut R) -> Self {
+        // 70% off, 20% on, 10% dying.
+        match rng.random_range(0..10) {
+            0..=6 => BrainCell::Off,
+            7..=8 => BrainCell::On,
+            _ => BrainCell::Dying,
         }
     }
 }
@@ -67,6 +77,8 @@ impl Rule<BrainCell> for BriansBrain {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rand::SeedableRng;
+    use rand::rngs::StdRng;
 
     /// Eight Moore neighbours: `on` cells `On`, then `dying` cells `Dying`, rest `Off`.
     fn neighbours(on: usize, dying: usize) -> Vec<BrainCell> {
@@ -158,5 +170,24 @@ mod tests {
     fn unknown_char_is_rejected() {
         assert_eq!(BrainCell::from_char('x'), None);
         assert_eq!(BrainCell::from_char('O'), None);
+    }
+
+    /// Fraction of `n` seeded random cells for which `pred` holds.
+    fn random_fraction(n: usize, pred: impl Fn(&BrainCell) -> bool) -> f64 {
+        let mut rng = StdRng::seed_from_u64(42);
+        let hits = (0..n)
+            .filter(|_| pred(&BrainCell::random(&mut rng)))
+            .count();
+        hits as f64 / n as f64
+    }
+
+    #[test]
+    fn random_follows_70_20_10_split() {
+        let off = random_fraction(10_000, |c| *c == BrainCell::Off);
+        let on = random_fraction(10_000, |c| *c == BrainCell::On);
+        let dying = random_fraction(10_000, |c| *c == BrainCell::Dying);
+        assert!((0.67..=0.73).contains(&off), "off {off}");
+        assert!((0.17..=0.23).contains(&on), "on {on}");
+        assert!((0.08..=0.12).contains(&dying), "dying {dying}");
     }
 }

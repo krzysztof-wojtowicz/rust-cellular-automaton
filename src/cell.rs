@@ -1,5 +1,6 @@
 //! Cell trait describing state of one grid cell
 
+use rand::Rng;
 use std::fmt::Debug;
 
 /// State of a single automaton cell.
@@ -12,4 +13,12 @@ pub trait Cell: Clone + PartialEq + Default + Debug {
 
     /// State for the given symbol, or `None` if the symbol is unknown.
     fn from_char(c: char) -> Option<Self>;
+
+    /// Random state used to fill a grid when no pattern is given.
+    ///
+    /// The distribution is chosen by each automaton: a uniform choice over
+    /// all states would, for example, put an ant on most cells of a
+    /// Langton's ant grid. The generator is passed in so that tests (or a
+    /// `--seed` option) can use a seeded one and get reproducible grids.
+    fn random<R: Rng>(rng: &mut R) -> Self;
 }

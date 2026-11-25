@@ -4,6 +4,7 @@ use crate::cell::Cell;
 use crate::grid::{EdgeMode, Grid};
 use crate::neighbourhood::Neighbourhood;
 use crate::rule::Rule;
+use rand::{Rng, RngExt};
 
 /// Simple two-state cell: `.` off, `#` on.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -26,6 +27,13 @@ impl Cell for Bit {
             '.' => Some(Bit::Off),
             '#' => Some(Bit::On),
             _ => None,
+        }
+    }
+
+    fn random<R: Rng>(rng: &mut R) -> Self {
+        match rng.random_bool(0.3) {
+            true => Bit::On,
+            false => Bit::Off,
         }
     }
 }
