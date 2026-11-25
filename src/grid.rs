@@ -1,6 +1,7 @@
 //! Generic grid of cells with configurable edge behaviour
 
 use std::fmt;
+use std::path::Path;
 
 use crate::cell::Cell;
 use crate::error::{Error, Result};
@@ -39,6 +40,72 @@ impl<C: Cell> Grid<C> {
             edge,
             cells: vec![C::default(); width * height],
         })
+    }
+
+    /// Grid sized to the text: each line is a row, each character a cell.
+    ///
+    /// Lines and columns in errors are counted from 1.
+    pub fn from_text(text: &str, edge: EdgeMode) -> Result<Self> {
+        let rows: Vec<&str> = text.lines().collect();
+        let width = rows.first().map_or(0, |row| row.chars().count());
+        if width == 0 {
+            return Err(Error::EmptyPattern);
+        }
+        let mut grid = Self::new(width, rows.len(), edge)?;
+        for (y, row) in rows.iter().enumerate() {
+            let found = row.chars().count();
+            if found != width {
+                return Err(Error::RaggedRows {
+                    line: y + 1,
+                    expected: width,
+                    found,
+                });
+            }
+            for (x, symbol) in row.chars().enumerate() {
+                grid.cells[y * width + x] = C::from_char(symbol).ok_or(Error::UnknownSymbol {
+                    symbol,
+                    line: y + 1,
+                    column: x + 1,
+                })?;
+            }
+        }
+        Ok(grid)
+    }
+
+    /// Grid read from a pattern file (see [`Grid::from_text`]).
+    pub fn from_file(path: impl AsRef<Path>, edge: EdgeMode) -> Result<Self> {
+        Self::from_text(&std::fs::read_to_string(path)?, edge)
+    }
+
+    /// Copies `pattern` so that its top-left corner lands at `(x, y)`.
+    ///
+    /// Fails with `PatternDoesNotFit` (leaving the grid unchanged) if any part
+    /// of the pattern would fall outside the grid.
+    pub fn paste(&mut self, pattern: &Grid<C>, x: usize, y: usize) -> Result<()> {
+        let fits =
+            |pos: usize, len: usize, max: usize| pos.checked_add(len).is_some_and(|end| end <= max);
+        if !fits(x, pattern.width, self.width) || !fits(y, pattern.height, self.height) {
+            return Err(Error::PatternDoesNotFit {
+                pattern_width: pattern.width,
+                pattern_height: pattern.height,
+                x,
+                y,
+                width: self.width,
+                height: self.height,
+            });
+        }
+        for (py, row) in pattern.cells.chunks(pattern.width).enumerate() {
+            let start = (y + py) * self.width + x;
+            self.cells[start..start + pattern.width].clone_from_slice(row);
+        }
+        Ok(())
+    }
+
+    /// Pastes `pattern` in the centre of the grid (rounding towards the top-left).
+    pub fn paste_centered(&mut self, pattern: &Grid<C>) -> Result<()> {
+        let x = self.width.saturating_sub(pattern.width) / 2;
+        let y = self.height.saturating_sub(pattern.height) / 2;
+        self.paste(pattern, x, y)
     }
 
     /// Number of columns.
@@ -140,6 +207,9 @@ impl<C: Cell> fmt::Display for Grid<C> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::rules::brians_brain::BrainCell;
+    use crate::rules::game_of_life::LifeCell;
+    use crate::rules::langtons_ant::AntCell;
     use crate::test_utils::{AnyNeighbourOn, Bit, CopyFromLeft, grid};
 
     #[test]
@@ -210,6 +280,163 @@ mod tests {
         // Updating in place would smear the cell across the whole row.
         let next = grid("#...", EdgeMode::Dead).step(&CopyFromLeft);
         assert_eq!(next.to_string(), ".#..\n");
+    }
+
+    #[test]
+    fn from_text_sizes_grid_to_text() {
+        let grid: Grid<Bit> = Grid::from_text("#..\n..#\n", EdgeMode::Wrap).unwrap();
+        assert_eq!(
+            (grid.width(), grid.height(), grid.edge()),
+            (3, 2, EdgeMode::Wrap)
+        );
+        assert_eq!(grid.to_string(), "#..\n..#\n");
+    }
+
+    #[test]
+    fn from_text_accepts_crlf() {
+        let grid: Grid<Bit> = Grid::from_text("#.\r\n.#\r\n", EdgeMode::Dead).unwrap();
+        assert_eq!(grid.to_string(), "#.\n.#\n");
+    }
+
+    #[test]
+    fn from_text_unknown_symbol() {
+        let result: Result<Grid<Bit>> = Grid::from_text("...\n.x.", EdgeMode::Dead);
+        assert!(matches!(
+            result,
+            Err(Error::UnknownSymbol {
+                symbol: 'x',
+                line: 2,
+                column: 2
+            })
+        ));
+    }
+
+    #[test]
+    fn from_text_ragged_rows() {
+        let result: Result<Grid<Bit>> = Grid::from_text("...\n..\n...", EdgeMode::Dead);
+        assert!(matches!(
+            result,
+            Err(Error::RaggedRows {
+                line: 2,
+                expected: 3,
+                found: 2
+            })
+        ));
+    }
+
+    #[test]
+    fn from_text_counts_characters_not_bytes() {
+        // 'ż' is two bytes; it must be reported as an unknown symbol, not a ragged row.
+        let result: Result<Grid<Bit>> = Grid::from_text("..\nż.", EdgeMode::Dead);
+        assert!(matches!(
+            result,
+            Err(Error::UnknownSymbol {
+                symbol: 'ż',
+                line: 2,
+                column: 1
+            })
+        ));
+    }
+
+    #[test]
+    fn from_text_empty_pattern() {
+        for text in ["", "\n", "\n\n"] {
+            let result: Result<Grid<Bit>> = Grid::from_text(text, EdgeMode::Dead);
+            assert!(matches!(result, Err(Error::EmptyPattern)), "{text:?}");
+        }
+    }
+
+    #[test]
+    fn from_file_missing_file_is_io_error() {
+        let result: Result<Grid<Bit>> =
+            Grid::from_file("/definitely/not/a/real/file", EdgeMode::Dead);
+        assert!(matches!(result, Err(Error::Io(_))));
+    }
+
+    #[test]
+    fn from_file_loads_every_sample_pattern() {
+        let path = |name: &str| format!("{}/data/{name}", env!("CARGO_MANIFEST_DIR"));
+        for name in ["life_blinker.txt", "life_glider.txt", "life_gosper_gun.txt"] {
+            Grid::<LifeCell>::from_file(path(name), EdgeMode::Dead).unwrap();
+        }
+        let brain = Grid::<BrainCell>::from_file(path("brain_block.txt"), EdgeMode::Dead).unwrap();
+        assert_eq!(brain.to_string(), "##\n##\n");
+        let ant = Grid::<AntCell>::from_file(path("ant_single.txt"), EdgeMode::Dead).unwrap();
+        assert_eq!(ant.get(0, 0).unwrap(), &AntCell::WhiteAntUp);
+        let gun = Grid::<LifeCell>::from_file(path("life_gosper_gun.txt"), EdgeMode::Dead).unwrap();
+        assert_eq!((gun.width(), gun.height()), (36, 9));
+    }
+
+    #[test]
+    fn paste_at_position() {
+        let mut target = grid("....\n....\n....", EdgeMode::Dead);
+        target.paste(&grid("##\n.#", EdgeMode::Dead), 1, 1).unwrap();
+        assert_eq!(target.to_string(), "....\n.##.\n..#.\n");
+    }
+
+    #[test]
+    fn paste_overwrites_with_dead_cells_too() {
+        let mut target = grid("####\n####", EdgeMode::Dead);
+        target.paste(&grid(".#", EdgeMode::Dead), 2, 1).unwrap();
+        assert_eq!(target.to_string(), "####\n##.#\n");
+    }
+
+    #[test]
+    fn paste_touching_bottom_right_corner() {
+        let mut target = grid("...\n...", EdgeMode::Dead);
+        target.paste(&grid("#", EdgeMode::Dead), 2, 1).unwrap();
+        assert_eq!(target.to_string(), "...\n..#\n");
+    }
+
+    #[test]
+    fn paste_does_not_fit() {
+        let mut target = grid("....\n....", EdgeMode::Dead);
+        let before = target.clone();
+        let pattern = grid("##\n##", EdgeMode::Dead);
+        assert!(matches!(
+            target.paste(&pattern, 3, 0),
+            Err(Error::PatternDoesNotFit {
+                pattern_width: 2,
+                pattern_height: 2,
+                x: 3,
+                y: 0,
+                width: 4,
+                height: 2
+            })
+        ));
+        assert!(matches!(
+            target.paste(&pattern, 0, 1),
+            Err(Error::PatternDoesNotFit { .. })
+        ));
+        assert!(matches!(
+            target.paste(&pattern, usize::MAX, 0),
+            Err(Error::PatternDoesNotFit { .. })
+        ));
+        assert_eq!(target, before);
+    }
+
+    #[test]
+    fn paste_centered_places_pattern_in_middle() {
+        let mut target = grid(".....\n.....\n.....", EdgeMode::Dead);
+        target.paste_centered(&grid("#", EdgeMode::Dead)).unwrap();
+        assert_eq!(target.to_string(), ".....\n..#..\n.....\n");
+    }
+
+    #[test]
+    fn paste_centered_rounds_towards_top_left() {
+        let mut target = grid("....\n....", EdgeMode::Dead);
+        target.paste_centered(&grid("#", EdgeMode::Dead)).unwrap();
+        // Free space 3 columns x 1 row: x = 3 / 2 = 1, y = 1 / 2 = 0.
+        assert_eq!(target.to_string(), ".#..\n....\n");
+    }
+
+    #[test]
+    fn paste_centered_pattern_larger_than_grid() {
+        let mut target = grid("..\n..", EdgeMode::Dead);
+        assert!(matches!(
+            target.paste_centered(&grid("###", EdgeMode::Dead)),
+            Err(Error::PatternDoesNotFit { .. })
+        ));
     }
 
     #[test]

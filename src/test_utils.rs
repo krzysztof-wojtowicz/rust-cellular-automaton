@@ -75,12 +75,5 @@ impl Rule<Bit> for CopyFromLeft {
 
 /// Builds a grid of `Bit`s from lines of `.` and `#`, e.g. `grid("#..\n..#", EdgeMode::Dead)`.
 pub fn grid(text: &str, edge: EdgeMode) -> Grid<Bit> {
-    let rows: Vec<&str> = text.lines().collect();
-    let mut grid = Grid::new(rows[0].chars().count(), rows.len(), edge).unwrap();
-    for (y, row) in rows.iter().enumerate() {
-        for (x, c) in row.chars().enumerate() {
-            grid.set(x, y, Bit::from_char(c).unwrap()).unwrap();
-        }
-    }
-    grid
+    Grid::from_text(text, edge).unwrap()
 }
