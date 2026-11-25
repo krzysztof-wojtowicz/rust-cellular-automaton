@@ -1,0 +1,162 @@
+//! Rule implementing Brian's Brain
+
+use crate::cell::Cell;
+use crate::neighbourhood::Neighbourhood;
+use crate::rule::Rule;
+
+/// State of a Brian's Brain cell.
+///
+/// Symbols: `#` on, `.` off, `o` dying. `Off` is the default ("empty") state.
+#[derive(Clone, PartialEq, Default, Debug)]
+pub enum BrainCell {
+    /// Inactive cell; also used for cells outside the grid.
+    #[default]
+    Off,
+    /// Firing cell; the only state counted as an "on" neighbour.
+    On,
+    /// Cell that fired in the previous generation; turns off next.
+    Dying,
+}
+
+impl Cell for BrainCell {
+    fn to_char(&self) -> char {
+        match self {
+            BrainCell::Off => '.',
+            BrainCell::On => '#',
+            BrainCell::Dying => 'o',
+        }
+    }
+
+    fn from_char(c: char) -> Option<Self> {
+        match c {
+            '.' => Some(BrainCell::Off),
+            '#' => Some(BrainCell::On),
+            'o' => Some(BrainCell::Dying),
+            _ => None,
+        }
+    }
+}
+
+/// Brian's Brain on the Moore neighbourhood.
+///
+/// An `Off` cell with exactly 2 `On` neighbours turns `On`, an `On` cell
+/// becomes `Dying`, a `Dying` cell turns `Off`. `Dying` neighbours are not
+/// counted as on. Neighbour order does not matter, only the `On` count.
+pub struct BriansBrain {}
+
+impl Rule<BrainCell> for BriansBrain {
+    fn neighbourhood(&self) -> Neighbourhood {
+        Neighbourhood::Moore
+    }
+
+    fn next_state(&self, cell: &BrainCell, neighbours: &[BrainCell]) -> BrainCell {
+        match cell {
+            BrainCell::On => BrainCell::Dying,
+            BrainCell::Dying => BrainCell::Off,
+            BrainCell::Off => {
+                if neighbours.iter().filter(|n| **n == BrainCell::On).count() == 2 {
+                    BrainCell::On
+                } else {
+                    BrainCell::Off
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Eight Moore neighbours: `on` cells `On`, then `dying` cells `Dying`, rest `Off`.
+    fn neighbours(on: usize, dying: usize) -> Vec<BrainCell> {
+        (0..8)
+            .map(|i| match i {
+                i if i < on => BrainCell::On,
+                i if i < on + dying => BrainCell::Dying,
+                _ => BrainCell::Off,
+            })
+            .collect()
+    }
+
+    fn next(cell: BrainCell, on: usize, dying: usize) -> BrainCell {
+        BriansBrain {}.next_state(&cell, &neighbours(on, dying))
+    }
+
+    #[test]
+    fn uses_moore_neighbourhood() {
+        assert_eq!(BriansBrain {}.neighbourhood(), Neighbourhood::Moore);
+    }
+
+    #[test]
+    fn off_cell_turns_on_only_with_two_on_neighbours() {
+        for on in 0..=8 {
+            let expected = if on == 2 {
+                BrainCell::On
+            } else {
+                BrainCell::Off
+            };
+            assert_eq!(next(BrainCell::Off, on, 0), expected, "{on} on neighbours");
+        }
+    }
+
+    #[test]
+    fn dying_neighbours_are_not_counted_as_on() {
+        assert_eq!(next(BrainCell::Off, 0, 2), BrainCell::Off);
+        assert_eq!(next(BrainCell::Off, 1, 1), BrainCell::Off);
+        assert_eq!(next(BrainCell::Off, 2, 3), BrainCell::On);
+    }
+
+    #[test]
+    fn on_cell_always_becomes_dying() {
+        for on in 0..=8 {
+            assert_eq!(
+                next(BrainCell::On, on, 0),
+                BrainCell::Dying,
+                "{on} on neighbours"
+            );
+        }
+    }
+
+    #[test]
+    fn dying_cell_always_turns_off() {
+        for on in 0..=8 {
+            assert_eq!(
+                next(BrainCell::Dying, on, 0),
+                BrainCell::Off,
+                "{on} on neighbours"
+            );
+        }
+    }
+
+    #[test]
+    fn neighbour_order_does_not_matter() {
+        let mut n = neighbours(2, 1);
+        n.reverse();
+        assert_eq!(
+            BriansBrain {}.next_state(&BrainCell::Off, &n),
+            BrainCell::On
+        );
+    }
+
+    #[test]
+    fn default_is_off() {
+        assert_eq!(BrainCell::default(), BrainCell::Off);
+    }
+
+    #[test]
+    fn chars_round_trip() {
+        for cell in [BrainCell::Off, BrainCell::On, BrainCell::Dying] {
+            assert_eq!(BrainCell::from_char(cell.to_char()), Some(cell));
+        }
+        assert_eq!(BrainCell::Off.to_char(), '.');
+        assert_eq!(BrainCell::On.to_char(), '#');
+        assert_eq!(BrainCell::Dying.to_char(), 'o');
+    }
+
+    #[test]
+    fn unknown_char_is_rejected() {
+        assert_eq!(BrainCell::from_char('x'), None);
+        assert_eq!(BrainCell::from_char('O'), None);
+    }
+}
