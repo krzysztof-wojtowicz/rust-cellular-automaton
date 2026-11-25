@@ -1,5 +1,6 @@
 //! Generic grid of cells with configurable edge behaviour
 
+use clap::ValueEnum;
 use rand::Rng;
 use std::fmt;
 use std::path::Path;
@@ -9,7 +10,7 @@ use crate::error::{Error, Result};
 use crate::rule::Rule;
 
 /// What lies beyond the edges of the grid.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, ValueEnum)]
 pub enum EdgeMode {
     /// Cells outside the grid are `C::default()`.
     #[default]
