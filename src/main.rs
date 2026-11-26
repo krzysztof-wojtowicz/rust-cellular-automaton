@@ -11,6 +11,7 @@ use cellular_automaton::simulation::Simulation;
 use clap::{ArgAction, Parser};
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
 use ratatui::layout::{Constraint, Layout};
+use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{Block, Paragraph};
 use ratatui::{DefaultTerminal, Frame};
 use std::process::ExitCode;
@@ -248,9 +249,19 @@ fn view<C: Cell, R: Rule<C>>(model: &Model<'_, C, R>, frame: &mut Frame) {
     frame.render_widget(controls_panel(), controls_area);
 }
 
-/// The grid, printed by its `Display`.
+/// The grid: one line per row, each cell its symbol in the colours from `Cell::style`.
 fn simulation_view<C: Cell, R: Rule<C>>(model: &Model<'_, C, R>) -> Paragraph<'static> {
-    Paragraph::new(model.sim.grid().to_string()).block(Block::bordered().title("Simulation"))
+    let lines: Vec<Line> = model
+        .sim
+        .grid()
+        .rows()
+        .map(|row| {
+            row.iter()
+                .map(|cell| Span::styled(cell.to_char().to_string(), cell.style()))
+                .collect()
+        })
+        .collect();
+    Paragraph::new(Text::from(lines)).block(Block::bordered().title("Simulation"))
 }
 
 /// Run state, generation counter and the options the simulation was started with.

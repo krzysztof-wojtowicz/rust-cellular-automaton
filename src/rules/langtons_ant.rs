@@ -4,6 +4,7 @@ use crate::cell::Cell;
 use crate::neighbourhood::Neighbourhood;
 use crate::rule::Rule;
 use rand::{Rng, RngExt};
+use ratatui::style::{Color, Style};
 
 /// State of a Langton's Ant cell: its colour and, optionally, an ant facing
 /// one of four directions.
@@ -81,6 +82,22 @@ impl Cell for AntCell {
             .clone()
         } else {
             AntCell::White
+        }
+    }
+
+    fn style(&self) -> Style {
+        // Background shows the cell colour; an ant is drawn on top of it.
+        match self {
+            AntCell::White => Style::new().fg(Color::White).bg(Color::White),
+            AntCell::WhiteAntUp
+            | AntCell::WhiteAntRight
+            | AntCell::WhiteAntDown
+            | AntCell::WhiteAntLeft => Style::new().fg(Color::Red).bg(Color::White),
+            AntCell::Black => Style::new().fg(Color::Black).bg(Color::Black),
+            AntCell::BlackAntUp
+            | AntCell::BlackAntRight
+            | AntCell::BlackAntDown
+            | AntCell::BlackAntLeft => Style::new().fg(Color::Red).bg(Color::Black),
         }
     }
 }
@@ -279,6 +296,16 @@ mod tests {
     fn ant_wraps_around_in_wrap_mode() {
         let grid = parse("..^", EdgeMode::Wrap).step(&LangtonsAnt {});
         assert_eq!(grid.to_string(), ">.#\n");
+    }
+
+    #[test]
+    fn background_follows_cell_colour_with_or_without_ant() {
+        for cell in [White, WhiteAntUp, WhiteAntRight, WhiteAntDown, WhiteAntLeft] {
+            assert_eq!(cell.style().bg, Some(Color::White), "{cell:?}");
+        }
+        for cell in [Black, BlackAntUp, BlackAntRight, BlackAntDown, BlackAntLeft] {
+            assert_eq!(cell.style().bg, Some(Color::Black), "{cell:?}");
+        }
     }
 
     #[test]

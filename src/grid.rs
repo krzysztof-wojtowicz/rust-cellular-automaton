@@ -125,6 +125,11 @@ impl<C: Cell> Grid<C> {
         self.paste(pattern, x, y)
     }
 
+    /// Rows of the grid from top to bottom, each from left to right.
+    pub fn rows(&self) -> impl Iterator<Item = &[C]> {
+        self.cells.chunks(self.width)
+    }
+
     /// Number of columns.
     pub fn width(&self) -> usize {
         self.width
@@ -211,7 +216,7 @@ fn wrap(value: usize, delta: isize, len: usize) -> usize {
 impl<C: Cell> fmt::Display for Grid<C> {
     /// One line of symbols per row.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        for row in self.cells.chunks(self.width) {
+        for row in self.rows() {
             for cell in row {
                 write!(f, "{}", cell.to_char())?;
             }
@@ -280,6 +285,16 @@ mod tests {
     #[test]
     fn display_prints_one_line_per_row() {
         assert_eq!(grid("#..\n..#", EdgeMode::Dead).to_string(), "#..\n..#\n");
+    }
+
+    #[test]
+    fn rows_go_top_to_bottom_left_to_right() {
+        let g = grid("#..\n..#", EdgeMode::Dead);
+        let rows: Vec<&[Bit]> = g.rows().collect();
+        assert_eq!(
+            rows,
+            [[Bit::On, Bit::Off, Bit::Off], [Bit::Off, Bit::Off, Bit::On]]
+        );
     }
 
     #[test]

@@ -4,6 +4,7 @@ use crate::cell::Cell;
 use crate::neighbourhood::Neighbourhood;
 use crate::rule::Rule;
 use rand::{Rng, RngExt};
+use ratatui::style::{Color, Style};
 
 /// State of a WireWorld cell.
 ///
@@ -50,6 +51,15 @@ impl Cell for WireCell {
             10..=17 => WireCell::Conductor,
             18 => WireCell::Head,
             _ => WireCell::Tail,
+        }
+    }
+
+    fn style(&self) -> Style {
+        match self {
+            WireCell::Empty => Style::new().fg(Color::Black).bg(Color::Black),
+            WireCell::Conductor => Style::new().fg(Color::Yellow).bg(Color::Yellow),
+            WireCell::Head => Style::new().fg(Color::Blue).bg(Color::Blue),
+            WireCell::Tail => Style::new().fg(Color::Red).bg(Color::Red),
         }
     }
 }
@@ -217,6 +227,14 @@ mod tests {
         assert_eq!((grid.width(), grid.height()), (26, 11));
         let next = grid.step(&WireWorld {});
         assert_ne!(next.to_string(), grid.to_string());
+    }
+
+    #[test]
+    fn each_state_has_its_own_background() {
+        assert_eq!(WireCell::Empty.style().bg, Some(Color::Black));
+        assert_eq!(WireCell::Conductor.style().bg, Some(Color::Yellow));
+        assert_eq!(WireCell::Head.style().bg, Some(Color::Blue));
+        assert_eq!(WireCell::Tail.style().bg, Some(Color::Red));
     }
 
     #[test]

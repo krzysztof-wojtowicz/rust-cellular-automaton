@@ -14,7 +14,7 @@ src/
 ├── main.rs               # terminal application: CLI arguments (clap), main loop, printing
 ├── lib.rs                # library root: module declarations and re-exports
 ├── error.rs              # Error enum (thiserror) and Result alias
-├── cell.rs               # Cell trait: state of a single cell, char conversion, random state
+├── cell.rs               # Cell trait: state of a single cell, char conversion, random state, colours
 ├── neighbourhood.rs      # Neighbourhood enum (Moore, VonNeumann) and neighbour offsets
 ├── rule.rs               # Rule trait: next state of a cell from its neighbours
 ├── grid.rs               # Grid<C> and EdgeMode (Dead, Wrap): create, get/set, step, Display,
@@ -51,6 +51,20 @@ Rules receive neighbour states in the order of `Neighbourhood::neighbours()`:
 | Brian's Brain   | `.` off, `#` on, `o` dying                                                                |
 | Langton's Ant   | `.` white, `#` black, `^ > v <` ant on white cell, `U R D L` ant on black cell (up/right/down/left) |
 | WireWorld       | `.` empty, `#` conductor, `@` electron head, `&` electron tail                            |
+
+### Colours
+
+Every cell type defines its colours in the library through the required
+`Cell::style` method (a ratatui `Style`); the application only draws each
+symbol with the style its cell returns. The background marks the state and
+the foreground keeps the symbol readable on it:
+
+| Automaton             | Background                                                         |
+|-----------------------|--------------------------------------------------------------------|
+| Game of Life, B/S     | black dead, white alive                                            |
+| Brian's Brain         | black off, white on, blue dying                                    |
+| Langton's Ant         | cell colour (black / white), the ant symbol is drawn on top of it  |
+| WireWorld             | black empty, yellow conductor, blue head, red tail                 |
 
 ## Usage
 

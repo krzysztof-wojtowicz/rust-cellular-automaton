@@ -4,6 +4,7 @@ use crate::cell::Cell;
 use crate::neighbourhood::Neighbourhood;
 use crate::rule::Rule;
 use rand::{Rng, RngExt};
+use ratatui::style::{Color, Style};
 
 /// State of a Brian's Brain cell.
 ///
@@ -43,6 +44,14 @@ impl Cell for BrainCell {
             0..=6 => BrainCell::Off,
             7..=8 => BrainCell::On,
             _ => BrainCell::Dying,
+        }
+    }
+
+    fn style(&self) -> Style {
+        match self {
+            BrainCell::Off => Style::new().fg(Color::Black).bg(Color::Black),
+            BrainCell::On => Style::new().fg(Color::White).bg(Color::White),
+            BrainCell::Dying => Style::new().fg(Color::Blue).bg(Color::Blue),
         }
     }
 }
@@ -149,6 +158,13 @@ mod tests {
             BriansBrain {}.next_state(&BrainCell::Off, &n),
             BrainCell::On
         );
+    }
+
+    #[test]
+    fn off_is_black_on_is_white_dying_is_blue() {
+        assert_eq!(BrainCell::Off.style().bg, Some(Color::Black));
+        assert_eq!(BrainCell::On.style().bg, Some(Color::White));
+        assert_eq!(BrainCell::Dying.style().bg, Some(Color::Blue));
     }
 
     #[test]

@@ -4,6 +4,7 @@ use crate::cell::Cell;
 use crate::neighbourhood::Neighbourhood;
 use crate::rule::Rule;
 use rand::{Rng, RngExt};
+use ratatui::style::{Color, Style};
 
 /// State of a Game of Life cell.
 ///
@@ -39,6 +40,13 @@ impl Cell for LifeCell {
         match rng.random_bool(0.3) {
             true => LifeCell::Alive,
             false => LifeCell::Dead,
+        }
+    }
+
+    fn style(&self) -> Style {
+        match self {
+            LifeCell::Dead => Style::new().fg(Color::Black).bg(Color::Black),
+            LifeCell::Alive => Style::new().fg(Color::White).bg(Color::White),
         }
     }
 }
@@ -126,6 +134,12 @@ mod tests {
             GameOfLife {}.next_state(&LifeCell::Dead, &n),
             LifeCell::Alive
         );
+    }
+
+    #[test]
+    fn dead_is_black_alive_is_white() {
+        assert_eq!(LifeCell::Dead.style().bg, Some(Color::Black));
+        assert_eq!(LifeCell::Alive.style().bg, Some(Color::White));
     }
 
     #[test]

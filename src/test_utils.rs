@@ -5,6 +5,7 @@ use crate::grid::{EdgeMode, Grid};
 use crate::neighbourhood::Neighbourhood;
 use crate::rule::Rule;
 use rand::{Rng, RngExt};
+use ratatui::style::Style;
 
 /// Simple two-state cell: `.` off, `#` on.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -35,6 +36,10 @@ impl Cell for Bit {
             true => Bit::On,
             false => Bit::Off,
         }
+    }
+
+    fn style(&self) -> Style {
+        Style::new()
     }
 }
 
