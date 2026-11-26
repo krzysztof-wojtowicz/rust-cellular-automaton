@@ -11,20 +11,63 @@ The project deadline is 03.12.2026
 
 ```
 src/
-├── lib.rs            # library root: module declarations and re-exports
-├── error.rs          # Error enum and Result alias
-├── cell.rs           # Cell trait: state of a single cell
-├── neighbourhood.rs  # Neighbourhood enum (Moore, VonNeumann) and neighbour offsets
-├── rule.rs           # Rule trait: next state of a cell from its neighbours
-├── grid.rs           # Grid<C> and EdgeMode (Dead, Wrap): get/set, step, Display
-├── simulation.rs     # Simulation<C, R>: grid, rule and generation counter
-├── test_utils.rs     # helpers shared by unit tests (test builds only)
-└── main.rs           # terminal application
-data/                 # sample patterns for simulations
+├── main.rs               # terminal application: CLI arguments (clap), main loop, printing
+├── lib.rs                # library root: module declarations and re-exports
+├── error.rs              # Error enum (thiserror) and Result alias
+├── cell.rs               # Cell trait: state of a single cell, char conversion, random state
+├── neighbourhood.rs      # Neighbourhood enum (Moore, VonNeumann) and neighbour offsets
+├── rule.rs               # Rule trait: next state of a cell from its neighbours
+├── grid.rs               # Grid<C> and EdgeMode (Dead, Wrap): create, get/set, step, Display,
+│                         #   parsing patterns from text/files, pasting, random filling
+├── simulation.rs         # Simulation<C, R>: grid, rule and generation counter
+├── rules.rs              # RuleKind enum (rule selection from the CLI) and rule submodules
+├── rules/
+│   ├── game_of_life.rs   # LifeCell + GameOfLife (Moore, B3/S23)
+│   ├── brians_brain.rs   # BrainCell + BriansBrain (Moore, off/on/dying)
+│   └── langtons_ant.rs   # AntCell + LangtonsAnt (von Neumann, ant with 4 directions)
+└── test_utils.rs         # helpers shared by unit tests (compiled only for tests)
+data/                     # sample patterns: life_blinker, life_glider, life_gosper_gun,
+                          #   brain_block, ant_single
 ```
 
 The library (`lib.rs` and its modules) contains all simulation logic;
 the application (`main.rs`) only parses arguments, runs the main loop and prints to the terminal.
+Each module contains its own unit tests (`cargo test`).
+
+### Neighbour order
+
+Rules receive neighbour states in the order of `Neighbourhood::neighbours()`:
+
+- `Moore`: row by row, top-left to bottom-right, skipping the cell itself,
+- `VonNeumann`: clockwise from the top: up, right, down, left.
+
+### Pattern symbols
+
+| Automaton       | Symbols                                                                                   |
+|-----------------|-------------------------------------------------------------------------------------------|
+| Game of Life    | `.` dead, `#` alive                                                                       |
+| Brian's Brain   | `.` off, `#` on, `o` dying                                                                |
+| Langton's Ant   | `.` white, `#` black, `^ > v <` ant on white cell, `U R D L` ant on black cell (up/right/down/left) |
+
+## Usage
+
+```
+cargo run -- --rule life --file data/life_glider.txt --width 20 --height 20 --edge wrap --steps 50 --delay 200
+```
+
+| Option            | Description                                   | Default |
+|-------------------|-----------------------------------------------|---------|
+| `-r, --rule`      | `life`, `brain` or `ant`                      | `life`  |
+| `-f, --file`      | pattern file, pasted in the middle of the grid; random grid if omitted | — |
+| `-w, --width`     | grid width                                    | `5`     |
+| `-h, --height`    | grid height                                   | `5`     |
+| `-e, --edge`      | `dead` or `wrap`                              | `dead`  |
+| `-s, --steps`     | number of generations                         | `10`    |
+| `-d, --delay`     | delay between generations in ms               | `1000`  |
+| `--help`          | show help                                     |         |
+
+<!-- TODO (end of project): "Features not described in the assignment" section -->
+<!-- TODO (end of project): "Favourite module" section with justification -->
 
 ---
 

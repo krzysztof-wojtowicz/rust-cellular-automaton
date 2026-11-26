@@ -51,7 +51,8 @@ struct Args {
     delay: u64,
 }
 
-/// Returning `Err` from `main` prints the error's `Debug` form and exits with code 1.
+/// Runs the selected automaton. Library errors are printed to stderr in their
+/// readable `Display` form and the process exits with a non-zero code.
 fn main() -> ExitCode {
     let args = Args::parse();
 
