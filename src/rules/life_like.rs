@@ -1,5 +1,6 @@
 //! Life-like rule configured at runtime with a B/S rule string
 
+use std::fmt;
 use std::str::FromStr;
 
 use super::game_of_life::LifeCell;
@@ -36,6 +37,19 @@ impl FromStr for LifeLike {
             birth: parse_counts(birth).ok_or_else(invalid)?,
             survive: parse_counts(survive).ok_or_else(invalid)?,
         })
+    }
+}
+
+/// Formats the rule in canonical B/S notation, e.g. `B36/S23`.
+impl fmt::Display for LifeLike {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let digits = |counts: &[bool; 9]| -> String {
+            (0..9)
+                .filter(|&n| counts[n])
+                .map(|n| n.to_string())
+                .collect()
+        };
+        write!(f, "B{}/S{}", digits(&self.birth), digits(&self.survive))
     }
 }
 

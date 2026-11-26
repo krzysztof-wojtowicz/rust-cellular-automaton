@@ -1,3 +1,4 @@
+use std::fmt;
 use std::str::FromStr;
 
 use crate::error::{Error, Result};
@@ -36,6 +37,19 @@ impl FromStr for RuleKind {
             "ant" => Ok(Self::Ant),
             "wire" => Ok(Self::Wire),
             _ => text.parse().map(Self::LifeLike),
+        }
+    }
+}
+
+/// Formats the rule the way it is given on the command line.
+impl fmt::Display for RuleKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Life => f.write_str("life"),
+            Self::Brain => f.write_str("brain"),
+            Self::Ant => f.write_str("ant"),
+            Self::Wire => f.write_str("wire"),
+            Self::LifeLike(rule) => rule.fmt(f),
         }
     }
 }
