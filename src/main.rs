@@ -1,7 +1,9 @@
 //! Terminal front-end: parses the command line, builds the starting grid
 //! and runs the main loop. All automaton logic lives in the library crate.
 
+use std::process::ExitCode;
 use clap::{ArgAction, Parser};
+use crossterm::{execute, terminal::{Clear, ClearType}, cursor::MoveTo};
 
 use cellular_automaton::cell::Cell;
 use cellular_automaton::grid::{EdgeMode, Grid};
@@ -50,17 +52,23 @@ struct Args {
 }
 
 /// Returning `Err` from `main` prints the error's `Debug` form and exits with code 1.
-fn main() -> cellular_automaton::Result<()> {
+fn main() -> ExitCode {
     let args = Args::parse();
 
     // Each rule has its own cell type, so the choice is made here at runtime
     // and `run` is monomorphised for the matching (cell, rule) pair.
 
-    match args.rule {
+    let result = match args.rule {
         RuleKind::Life => run::<LifeCell, _>(GameOfLife {}, &args),
         RuleKind::Brain => run::<BrainCell, _>(BriansBrain {}, &args),
         RuleKind::Ant => run::<AntCell, _>(LangtonsAnt {}, &args),
+    };
+
+    if let Err(e) = result {
+        eprintln!("error: {e}"); // {e} = Display, {e:?} = Debug
+        return ExitCode::FAILURE;
     }
+    ExitCode::SUCCESS
 }
 
 /// Builds the starting grid for cell type `C` and runs `args.steps` generations of `rule`.
@@ -86,6 +94,8 @@ fn run<C: Cell, R: Rule<C>>(rule: R, args: &Args) -> cellular_automaton::Result<
     // Prints generations 0..steps-1: the grid after the last step is computed
     // but never shown, and the loop sleeps once more after it.
     for _ in 0..args.steps {
+        execute!(std::io::stdout(), Clear(ClearType::All), MoveTo(0, 0))?;
+        println!("Generation: {}", sim.generation());
         println!("{}", sim.grid());
         sim.step();
         std::thread::sleep(std::time::Duration::from_millis(args.delay));
