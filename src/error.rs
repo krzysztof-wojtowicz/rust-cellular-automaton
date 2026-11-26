@@ -52,6 +52,13 @@ pub enum Error {
         height: usize,
     },
 
+    /// A rule name or B/S rule string could not be parsed.
+    #[error(
+        "invalid rule '{0}': expected life, brain, ant, wire \
+         or a B/S rule string like B3/S23"
+    )]
+    InvalidRule(String),
+
     /// Reading or writing a file failed.
     #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
@@ -125,6 +132,16 @@ mod tests {
         assert_eq!(
             err.to_string(),
             "3x3 pattern at (8, 0) does not fit in the 10x10 grid"
+        );
+    }
+
+    #[test]
+    fn invalid_rule_message() {
+        let err = Error::InvalidRule("B9/S".to_string());
+        assert_eq!(
+            err.to_string(),
+            "invalid rule 'B9/S': expected life, brain, ant, wire \
+             or a B/S rule string like B3/S23"
         );
     }
 

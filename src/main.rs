@@ -28,8 +28,9 @@ struct Args {
     #[arg(long, action = ArgAction::Help)]
     help: Option<bool>,
 
-    /// Sets Rule for the simulation
-    #[arg(short, long, value_enum, default_value_t = RuleKind::Life, ignore_case = true)]
+    /// Sets Rule for the simulation: life, brain, ant, wire,
+    /// or a Life-like B/S rule string such as B36/S23
+    #[arg(short, long, default_value = "life", value_name = "RULE")]
     rule: RuleKind,
 
     /// Loads the pattern from a text file, if not specified the grid is random
@@ -70,6 +71,7 @@ fn main() -> ExitCode {
         RuleKind::Brain => run::<BrainCell, _>(BriansBrain {}, &args),
         RuleKind::Ant => run::<AntCell, _>(LangtonsAnt {}, &args),
         RuleKind::Wire => run::<WireCell, _>(WireWorld {}, &args),
+        RuleKind::LifeLike(rule) => run::<LifeCell, _>(rule, &args),
     };
 
     if let Err(e) = result {

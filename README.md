@@ -25,7 +25,8 @@ src/
 │   ├── game_of_life.rs   # LifeCell + GameOfLife (Moore, B3/S23)
 │   ├── brians_brain.rs   # BrainCell + BriansBrain (Moore, off/on/dying)
 │   ├── langtons_ant.rs   # AntCell + LangtonsAnt (von Neumann, ant with 4 directions)
-│   └── wireworld.rs      # WireCell + WireWorld (Moore, empty/conductor/head/tail)
+│   ├── wireworld.rs      # WireCell + WireWorld (Moore, empty/conductor/head/tail)
+│   └── life_like.rs      # LifeLike: Life-like rule parsed from a B/S string (uses LifeCell)
 └── test_utils.rs         # helpers shared by unit tests (compiled only for tests)
 data/                     # sample patterns: life_blinker, life_glider, life_gosper_gun,
                           #   brain_block, ant_single, wire_example
@@ -59,7 +60,7 @@ cargo run -- --rule life --file data/life_glider.txt --width 20 --height 20 --ed
 
 | Option            | Description                                   | Default |
 |-------------------|-----------------------------------------------|---------|
-| `-r, --rule`      | `life`, `brain`, `ant` or `wire`              | `life`  |
+| `-r, --rule`      | `life`, `brain`, `ant`, `wire` (case ignored) or a B/S rule string, e.g. `B36/S23` | `life`  |
 | `-f, --file`      | pattern file, pasted in the middle of the grid; random grid if omitted | — |
 | `-w, --width`     | grid width                                    | `5`     |
 | `-h, --height`    | grid height                                   | `5`     |
@@ -67,6 +68,20 @@ cargo run -- --rule life --file data/life_glider.txt --width 20 --height 20 --ed
 | `-s, --steps`     | number of generations                         | `10`    |
 | `-d, --delay`     | delay between generations in ms               | `1000`  |
 | `--help`          | show help                                     |         |
+
+## Life-like rules (B/S notation)
+
+`--rule` also accepts a Life-like rule string `B<digits>/S<digits>`, implemented in
+`src/rules/life_like.rs` as the `LifeLike` rule (Moore neighbourhood, Game of Life cells and symbols).
+Digits after `B` are the alive-neighbour counts at which a dead cell is born, digits after `S`
+the counts at which an alive cell survives. Each digit must be 0–8 and appear at most once;
+either list may be empty and the letters may be lowercase. Anything else is reported as an
+`InvalidRule` error.
+
+```
+cargo run -- --rule B36/S23 --width 40 --height 20 --edge wrap --steps 100 --delay 100   # HighLife
+cargo run -- --rule B2/S --width 40 --height 20 --steps 50 --delay 100                   # Seeds
+```
 
 ## Additional automaton: WireWorld
 
