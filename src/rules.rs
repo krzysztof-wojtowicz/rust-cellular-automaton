@@ -35,7 +35,7 @@ impl FromStr for RuleKind {
             "brain" => Ok(Self::Brain),
             "ant" => Ok(Self::Ant),
             "wire" => Ok(Self::Wire),
-            _ => text.parse().map(|r| Self::LifeLike(r)),
+            _ => text.parse().map(Self::LifeLike),
         }
     }
 }
