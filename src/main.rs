@@ -1,14 +1,20 @@
 //! Terminal front-end: parses the command line, builds the starting grid
 //! and runs the main loop. All automaton logic lives in the library crate.
 
-use std::process::ExitCode;
 use clap::{ArgAction, Parser};
-use crossterm::{execute, terminal::{Clear, ClearType}, cursor::MoveTo};
+use crossterm::{
+    cursor::MoveTo,
+    execute,
+    terminal::{Clear, ClearType},
+};
+use std::process::ExitCode;
 
 use cellular_automaton::cell::Cell;
 use cellular_automaton::grid::{EdgeMode, Grid};
 use cellular_automaton::rule::Rule;
-use cellular_automaton::rules::{RuleKind, brians_brain::*, game_of_life::*, langtons_ant::*};
+use cellular_automaton::rules::{
+    RuleKind, brians_brain::*, game_of_life::*, langtons_ant::*, wireworld::*,
+};
 use cellular_automaton::simulation::Simulation;
 
 // Command-line options.
@@ -63,10 +69,11 @@ fn main() -> ExitCode {
         RuleKind::Life => run::<LifeCell, _>(GameOfLife {}, &args),
         RuleKind::Brain => run::<BrainCell, _>(BriansBrain {}, &args),
         RuleKind::Ant => run::<AntCell, _>(LangtonsAnt {}, &args),
+        RuleKind::Wire => run::<WireCell, _>(WireWorld {}, &args),
     };
 
     if let Err(e) = result {
-        eprintln!("error: {e}"); // {e} = Display, {e:?} = Debug
+        eprintln!("error: {e}");
         return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS

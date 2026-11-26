@@ -24,10 +24,11 @@ src/
 ├── rules/
 │   ├── game_of_life.rs   # LifeCell + GameOfLife (Moore, B3/S23)
 │   ├── brians_brain.rs   # BrainCell + BriansBrain (Moore, off/on/dying)
-│   └── langtons_ant.rs   # AntCell + LangtonsAnt (von Neumann, ant with 4 directions)
+│   ├── langtons_ant.rs   # AntCell + LangtonsAnt (von Neumann, ant with 4 directions)
+│   └── wireworld.rs      # WireCell + WireWorld (Moore, empty/conductor/head/tail)
 └── test_utils.rs         # helpers shared by unit tests (compiled only for tests)
 data/                     # sample patterns: life_blinker, life_glider, life_gosper_gun,
-                          #   brain_block, ant_single
+                          #   brain_block, ant_single, wire_example
 ```
 
 The library (`lib.rs` and its modules) contains all simulation logic;
@@ -48,6 +49,7 @@ Rules receive neighbour states in the order of `Neighbourhood::neighbours()`:
 | Game of Life    | `.` dead, `#` alive                                                                       |
 | Brian's Brain   | `.` off, `#` on, `o` dying                                                                |
 | Langton's Ant   | `.` white, `#` black, `^ > v <` ant on white cell, `U R D L` ant on black cell (up/right/down/left) |
+| WireWorld       | `.` empty, `#` conductor, `@` electron head, `&` electron tail                            |
 
 ## Usage
 
@@ -57,7 +59,7 @@ cargo run -- --rule life --file data/life_glider.txt --width 20 --height 20 --ed
 
 | Option            | Description                                   | Default |
 |-------------------|-----------------------------------------------|---------|
-| `-r, --rule`      | `life`, `brain` or `ant`                      | `life`  |
+| `-r, --rule`      | `life`, `brain`, `ant` or `wire`              | `life`  |
 | `-f, --file`      | pattern file, pasted in the middle of the grid; random grid if omitted | — |
 | `-w, --width`     | grid width                                    | `5`     |
 | `-h, --height`    | grid height                                   | `5`     |
@@ -65,6 +67,32 @@ cargo run -- --rule life --file data/life_glider.txt --width 20 --height 20 --ed
 | `-s, --steps`     | number of generations                         | `10`    |
 | `-d, --delay`     | delay between generations in ms               | `1000`  |
 | `--help`          | show help                                     |         |
+
+## Additional automaton: WireWorld
+
+[WireWorld](https://en.wikipedia.org/wiki/Wireworld) is a four-state automaton that simulates
+electronic circuits: electrons travel along wires and can form clocks, diodes and logic gates.
+It is implemented in `src/rules/wireworld.rs` as the `WireCell` enum and the `WireWorld` rule,
+selected with `--rule wire`.
+
+| State     | Symbol | Next state                                                       |
+|-----------|--------|------------------------------------------------------------------|
+| Empty     | `.`    | always stays empty                                               |
+| Head      | `@`    | becomes a tail                                                   |
+| Tail      | `&`    | becomes a conductor                                              |
+| Conductor | `#`    | becomes a head if exactly 1 or 2 of its neighbours are heads, otherwise stays a conductor |
+
+The rule uses the Moore neighbourhood. Empty (the default state) is also the value of cells
+outside the grid in `dead` edge mode.
+
+### Example pattern
+
+`data/wire_example.txt` contains two clock loops with circulating electrons. Their signals run
+along wires into a gate on the right, whose output is the wire leading off to the right edge.
+
+```
+cargo run -- --rule wire --file data/wire_example.txt --width 30 --height 15 --steps 60 --delay 200
+```
 
 <!-- TODO (end of project): "Features not described in the assignment" section -->
 <!-- TODO (end of project): "Favourite module" section with justification -->
