@@ -1,4 +1,4 @@
-//! Rule implementing Langton's Ant
+//! Rule implementing Langton's Ant https://en.wikipedia.org/wiki/Langton%27s_ant
 
 use crate::cell::Cell;
 use crate::neighbourhood::Neighbourhood;

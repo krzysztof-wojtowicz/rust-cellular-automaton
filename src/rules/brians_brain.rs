@@ -1,4 +1,4 @@
-//! Rule implementing Brian's Brain
+//! Rule implementing Brian's Brain https://en.wikipedia.org/wiki/Brian%27s_Brain
 
 use crate::cell::Cell;
 use crate::neighbourhood::Neighbourhood;
