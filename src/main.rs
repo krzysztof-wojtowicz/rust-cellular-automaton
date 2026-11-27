@@ -34,11 +34,11 @@ struct Args {
     file: Option<String>,
 
     /// Width of the whole grid
-    #[arg(short, long, default_value_t = 5, value_name = "CELLS")]
+    #[arg(short, long, default_value_t = 60, value_name = "CELLS")]
     width: usize,
 
     /// Height of the whole grid
-    #[arg(short, long, default_value_t = 5, value_name = "CELLS")]
+    #[arg(short, long, default_value_t = 30, value_name = "CELLS")]
     height: usize,
 
     /// What lies beyond the edges of the grid
@@ -46,11 +46,11 @@ struct Args {
     edge: EdgeMode,
 
     /// Number of generations to simulate
-    #[arg(short, long, default_value_t = 10, value_name = "N")]
+    #[arg(short, long, default_value_t = 1000, value_name = "N")]
     steps: usize,
 
     /// Delay between generations
-    #[arg(short, long, default_value_t = 1000, value_name = "MS")]
+    #[arg(short, long, default_value_t = 100, value_name = "MS")]
     delay: u64,
 }
 
