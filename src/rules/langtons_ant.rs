@@ -38,6 +38,19 @@ pub enum AntCell {
 }
 
 impl Cell for AntCell {
+    const STATES: &'static [Self] = &[
+        AntCell::White,
+        AntCell::Black,
+        AntCell::WhiteAntUp,
+        AntCell::WhiteAntRight,
+        AntCell::WhiteAntDown,
+        AntCell::WhiteAntLeft,
+        AntCell::BlackAntUp,
+        AntCell::BlackAntRight,
+        AntCell::BlackAntDown,
+        AntCell::BlackAntLeft,
+    ];
+
     fn to_char(&self) -> char {
         match self {
             AntCell::White => '.',
@@ -320,6 +333,7 @@ mod tests {
         }
         let symbols: String = ALL.iter().map(Cell::to_char).collect();
         assert_eq!(symbols, ".#^>v<URDL");
+        assert_eq!(AntCell::STATES, ALL);
     }
 
     #[test]

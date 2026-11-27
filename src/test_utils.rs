@@ -16,6 +16,8 @@ pub enum Bit {
 }
 
 impl Cell for Bit {
+    const STATES: &'static [Self] = &[Bit::Off, Bit::On];
+
     fn to_char(&self) -> char {
         match self {
             Bit::Off => '.',

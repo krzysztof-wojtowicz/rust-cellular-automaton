@@ -19,6 +19,8 @@ pub enum LifeCell {
 }
 
 impl Cell for LifeCell {
+    const STATES: &'static [Self] = &[LifeCell::Dead, LifeCell::Alive];
+
     fn to_char(&self) -> char {
         match self {
             LifeCell::Dead => '.',
@@ -149,11 +151,11 @@ mod tests {
 
     #[test]
     fn chars_round_trip() {
-        for cell in [LifeCell::Alive, LifeCell::Dead] {
-            assert_eq!(LifeCell::from_char(cell.to_char()), Some(cell));
+        for cell in LifeCell::STATES {
+            assert_eq!(LifeCell::from_char(cell.to_char()).as_ref(), Some(cell));
         }
-        assert_eq!(LifeCell::Alive.to_char(), '#');
-        assert_eq!(LifeCell::Dead.to_char(), '.');
+        let symbols: String = LifeCell::STATES.iter().map(Cell::to_char).collect();
+        assert_eq!(symbols, ".#");
     }
 
     #[test]

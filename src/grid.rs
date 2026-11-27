@@ -130,6 +130,15 @@ impl<C: Cell> Grid<C> {
         self.cells.chunks(self.width)
     }
 
+    /// How many cells are in each state, for every state in `C::STATES` order
+    /// (states with no cells included, with a count of 0).
+    pub fn state_counts(&self) -> Vec<(&'static C, usize)> {
+        C::STATES
+            .iter()
+            .map(|state| (state, self.cells.iter().filter(|c| *c == state).count()))
+            .collect()
+    }
+
     /// Number of columns.
     pub fn width(&self) -> usize {
         self.width
@@ -235,6 +244,18 @@ mod tests {
     use crate::test_utils::{AnyNeighbourOn, Bit, CopyFromLeft, grid};
     use rand::SeedableRng;
     use rand::rngs::StdRng;
+
+    #[test]
+    fn state_counts_counts_every_state() {
+        let grid = grid("#..\n.#.", EdgeMode::Dead);
+        assert_eq!(grid.state_counts(), [(&Bit::Off, 4), (&Bit::On, 2)]);
+    }
+
+    #[test]
+    fn state_counts_includes_missing_states() {
+        let grid = grid("...", EdgeMode::Dead);
+        assert_eq!(grid.state_counts(), [(&Bit::Off, 3), (&Bit::On, 0)]);
+    }
 
     #[test]
     fn new_fills_with_default() {

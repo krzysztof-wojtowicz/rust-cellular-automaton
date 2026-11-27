@@ -8,7 +8,11 @@ use std::fmt::Debug;
 ///
 /// `Default` is the "empty" state: it is also used for every cell outside
 /// the grid when the edge mode is `Dead`.
-pub trait Cell: Clone + PartialEq + Default + Debug {
+pub trait Cell: Clone + PartialEq + Default + Debug + 'static {
+    /// Every state, each exactly once, in the order they are listed to the user
+    /// (e.g. in the cell distribution chart).
+    const STATES: &'static [Self];
+
     /// Symbol used for this state in pattern files and when printing.
     fn to_char(&self) -> char;
 

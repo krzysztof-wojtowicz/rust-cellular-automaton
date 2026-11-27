@@ -24,6 +24,13 @@ pub enum WireCell {
 }
 
 impl Cell for WireCell {
+    const STATES: &'static [Self] = &[
+        WireCell::Empty,
+        WireCell::Conductor,
+        WireCell::Head,
+        WireCell::Tail,
+    ];
+
     fn to_char(&self) -> char {
         match self {
             WireCell::Empty => '.',
@@ -244,18 +251,11 @@ mod tests {
 
     #[test]
     fn chars_round_trip() {
-        for cell in [
-            WireCell::Empty,
-            WireCell::Head,
-            WireCell::Tail,
-            WireCell::Conductor,
-        ] {
-            assert_eq!(WireCell::from_char(cell.to_char()), Some(cell));
+        for cell in WireCell::STATES {
+            assert_eq!(WireCell::from_char(cell.to_char()).as_ref(), Some(cell));
         }
-        assert_eq!(WireCell::Empty.to_char(), '.');
-        assert_eq!(WireCell::Head.to_char(), '@');
-        assert_eq!(WireCell::Tail.to_char(), '&');
-        assert_eq!(WireCell::Conductor.to_char(), '#');
+        let symbols: String = WireCell::STATES.iter().map(Cell::to_char).collect();
+        assert_eq!(symbols, ".#@&");
     }
 
     #[test]

@@ -21,6 +21,8 @@ pub enum BrainCell {
 }
 
 impl Cell for BrainCell {
+    const STATES: &'static [Self] = &[BrainCell::Off, BrainCell::On, BrainCell::Dying];
+
     fn to_char(&self) -> char {
         match self {
             BrainCell::Off => '.',
@@ -174,12 +176,11 @@ mod tests {
 
     #[test]
     fn chars_round_trip() {
-        for cell in [BrainCell::Off, BrainCell::On, BrainCell::Dying] {
-            assert_eq!(BrainCell::from_char(cell.to_char()), Some(cell));
+        for cell in BrainCell::STATES {
+            assert_eq!(BrainCell::from_char(cell.to_char()).as_ref(), Some(cell));
         }
-        assert_eq!(BrainCell::Off.to_char(), '.');
-        assert_eq!(BrainCell::On.to_char(), '#');
-        assert_eq!(BrainCell::Dying.to_char(), 'o');
+        let symbols: String = BrainCell::STATES.iter().map(Cell::to_char).collect();
+        assert_eq!(symbols, ".#o");
     }
 
     #[test]
