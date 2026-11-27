@@ -11,7 +11,8 @@ The project deadline is 03.12.2026
 
 ```
 src/
-├── main.rs               # terminal application: CLI arguments (clap), main loop, printing
+├── main.rs               # terminal application: CLI arguments (clap), terminal setup
+├── tui.rs                # TUI (ratatui, The Elm Architecture): main loop, key handling, drawing
 ├── lib.rs                # library root: module declarations and re-exports
 ├── error.rs              # Error enum (thiserror) and Result alias
 ├── cell.rs               # Cell trait: state of a single cell, char conversion, random state, colours
