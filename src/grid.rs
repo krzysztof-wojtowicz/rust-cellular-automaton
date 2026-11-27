@@ -167,6 +167,13 @@ impl<C: Cell> Grid<C> {
         Ok(())
     }
 
+    /// Switches the cell at `(x, y)` to its next state (see `Cell::toggled`).
+    pub fn toggle(&mut self, x: usize, y: usize) -> Result<()> {
+        let i = self.index(x, y)?;
+        self.cells[i] = self.cells[i].toggled();
+        Ok(())
+    }
+
     /// Next generation, computed only from the current one.
     pub fn step<R: Rule<C>>(&self, rule: &R) -> Self {
         let offsets = rule.neighbourhood().neighbours();
@@ -292,6 +299,21 @@ mod tests {
             Err(Error::OutOfBounds { x: 3, y: 0, .. })
         ));
         assert!(matches!(grid.get(0, 2), Err(Error::OutOfBounds { .. })));
+    }
+
+    #[test]
+    fn toggle_switches_only_that_cell() {
+        let mut grid = grid("...\n...", EdgeMode::Dead);
+        grid.toggle(1, 1).unwrap();
+        assert_eq!(grid.to_string(), "...\n.#.\n");
+        grid.toggle(1, 1).unwrap();
+        assert_eq!(grid.to_string(), "...\n...\n");
+    }
+
+    #[test]
+    fn toggle_out_of_bounds() {
+        let mut grid = grid("...", EdgeMode::Dead);
+        assert!(matches!(grid.toggle(3, 0), Err(Error::OutOfBounds { .. })));
     }
 
     #[test]

@@ -22,10 +22,15 @@ pub fn run<C: Cell, R: Rule<C>>(
     sim: Simulation<C, R>,
     args: &Args,
 ) -> cellular_automaton::Result<()> {
+    let cursor = Point {
+        x: sim.grid().width() / 2,
+        y: sim.grid().height() / 2,
+    };
     let mut model = Model {
         sim,
         state: RunningState::default(),
-        scroll: Scroll::default(),
+        scroll: Point::default(),
+        cursor,
         screen: terminal.size()?,
         delay: Duration::from_millis(args.delay),
         args,
@@ -54,7 +59,7 @@ fn run_loop<C: Cell, R: Rule<C>>(
                 msg,
                 Message::Next | Message::TogglePause | Message::Faster | Message::Slower
             );
-            update(model, msg);
+            update(model, msg)?;
             if restart {
                 next_tick = Instant::now() + model.delay;
             }
@@ -67,8 +72,11 @@ fn run_loop<C: Cell, R: Rule<C>>(
 struct Model<'a, C: Cell, R: Rule<C>> {
     sim: Simulation<C, R>,
     state: RunningState,
-    /// How far the grid is scrolled; non-zero only when it does not fit its viewport.
-    scroll: Scroll,
+    /// Grid cells hidden left of and above the viewport; non-zero only when
+    /// the grid does not fit it.
+    scroll: Point,
+    /// Grid cell selected for toggling; always inside the grid and kept in view.
+    cursor: Point,
     /// Terminal size, needed by `update` to know how far the grid can scroll.
     screen: Size,
     /// Time each generation is shown for; starts at `args.delay`.
@@ -87,6 +95,27 @@ enum RunningState {
     Done,
 }
 
+impl RunningState {
+    /// Colour of the state's name in the info panel: green while running,
+    /// red while paused.
+    fn style(&self) -> Style {
+        match self {
+            RunningState::Running => Style::new().fg(Color::Green),
+            RunningState::Paused => Style::new().fg(Color::Red),
+            RunningState::Done => Style::new(),
+        }
+    }
+
+    /// Paused if running, running if paused.
+    fn toggled(&self) -> Self {
+        match self {
+            RunningState::Running => RunningState::Paused,
+            RunningState::Paused => RunningState::Running,
+            RunningState::Done => RunningState::Done,
+        }
+    }
+}
+
 /// Everything that can change the model.
 #[derive(Debug, PartialEq, Eq)]
 enum Message {
@@ -100,8 +129,10 @@ enum Message {
     Faster,
     /// Double the delay between generations.
     Slower,
-    /// Scroll the grid one cell in the given direction.
-    Scroll(Direction),
+    /// Move the cursor one cell in the given direction.
+    MoveCursor(Direction),
+    /// Switch the cell under the cursor to its next state.
+    ToggleCell,
     /// The terminal got a new size.
     Resize(Size),
     Quit,
@@ -136,40 +167,44 @@ fn key_message(code: KeyCode, modifiers: KeyModifiers) -> Option<Message> {
         // `=` is `+` without Shift on most keyboards.
         KeyCode::Char('+' | '=') => Some(Message::Faster),
         KeyCode::Char('-') => Some(Message::Slower),
-        KeyCode::Left => Some(Message::Scroll(Direction::Left)),
-        KeyCode::Right => Some(Message::Scroll(Direction::Right)),
-        KeyCode::Up => Some(Message::Scroll(Direction::Up)),
-        KeyCode::Down => Some(Message::Scroll(Direction::Down)),
+        KeyCode::Left => Some(Message::MoveCursor(Direction::Left)),
+        KeyCode::Right => Some(Message::MoveCursor(Direction::Right)),
+        KeyCode::Up => Some(Message::MoveCursor(Direction::Up)),
+        KeyCode::Down => Some(Message::MoveCursor(Direction::Down)),
+        KeyCode::Enter => Some(Message::ToggleCell),
         _ => None,
     }
 }
 
-fn update<C: Cell, R: Rule<C>>(model: &mut Model<'_, C, R>, msg: Message) {
+/// Applies `msg` to the model. Fails only if the cursor is outside the grid,
+/// which `update` itself never lets happen.
+fn update<C: Cell, R: Rule<C>>(
+    model: &mut Model<'_, C, R>,
+    msg: Message,
+) -> cellular_automaton::Result<()> {
     match msg {
         Message::Next => advance(model),
         Message::Step if model.state == RunningState::Paused => advance(model),
         Message::Step => {}
-        Message::TogglePause => {
-            model.state = match model.state {
-                RunningState::Running => RunningState::Paused,
-                RunningState::Paused => RunningState::Running,
-                RunningState::Done => RunningState::Done,
-            }
-        }
+        Message::TogglePause => model.state = model.state.toggled(),
         Message::Faster => model.delay = faster(model.delay),
         Message::Slower => model.delay = slower(model.delay),
-        Message::Scroll(direction) => {
-            model.scroll = model
-                .scroll
-                .moved(direction)
-                .clamped(model_max_scroll(model));
+        Message::MoveCursor(direction) => {
+            let last = last_cell(model.sim.grid());
+            model.cursor = model.cursor.moved(direction).clamped(last);
+            follow_cursor(model);
         }
+        Message::ToggleCell => model
+            .sim
+            .grid_mut()
+            .toggle(model.cursor.x, model.cursor.y)?,
         Message::Resize(size) => {
             model.screen = size;
-            model.scroll = model.scroll.clamped(model_max_scroll(model));
+            follow_cursor(model);
         }
         Message::Quit => model.state = RunningState::Done,
     }
+    Ok(())
 }
 
 /// Computes the next generation; finishes once `args.steps` generations are reached.
@@ -197,14 +232,14 @@ fn slower(delay: Duration) -> Duration {
     (delay * 2).max(MIN_DELAY).min(MAX_DELAY.max(delay))
 }
 
-/// Grid cells hidden left of and above the viewport.
+/// A cell position or a scroll offset on the grid, in cells.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-struct Scroll {
+struct Point {
     x: usize,
     y: usize,
 }
 
-/// A direction to scroll the grid in.
+/// A direction to move the cursor in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Direction {
     Left,
@@ -213,45 +248,73 @@ enum Direction {
     Down,
 }
 
-impl Scroll {
+impl Point {
     /// Moved one cell towards `direction`, not below zero; may go past the
     /// maximum, so it is meant to be followed by `clamped`.
     fn moved(self, direction: Direction) -> Self {
-        let Scroll { x, y } = self;
+        let Point { x, y } = self;
         match direction {
-            Direction::Left => Scroll {
+            Direction::Left => Point {
                 x: x.saturating_sub(1),
                 y,
             },
-            Direction::Right => Scroll { x: x + 1, y },
-            Direction::Up => Scroll {
+            Direction::Right => Point { x: x + 1, y },
+            Direction::Up => Point {
                 x,
                 y: y.saturating_sub(1),
             },
-            Direction::Down => Scroll { x, y: y + 1 },
+            Direction::Down => Point { x, y: y + 1 },
         }
     }
 
     /// Limited to at most `max` on each axis.
-    fn clamped(self, max: Scroll) -> Self {
-        Scroll {
+    fn clamped(self, max: Point) -> Self {
+        Point {
             x: self.x.min(max.x),
             y: self.y.min(max.y),
         }
     }
 }
 
-/// How far the grid can scroll on the current screen.
-fn model_max_scroll<C: Cell, R: Rule<C>>(model: &Model<'_, C, R>) -> Scroll {
+/// The bottom-right cell of `grid`: the furthest the cursor can go.
+fn last_cell<C: Cell>(grid: &Grid<C>) -> Point {
+    Point {
+        x: grid.width().saturating_sub(1),
+        y: grid.height().saturating_sub(1),
+    }
+}
+
+/// Scrolls the grid just enough to show the cursor, within the scroll range
+/// of the current screen.
+fn follow_cursor<C: Cell, R: Rule<C>>(model: &mut Model<'_, C, R>) {
     let grid = model.sim.grid();
-    max_scroll(grid, Areas::new(model.screen.into(), grid).grid_box)
+    let grid_box = Areas::new(model.screen.into(), grid).grid_box;
+    let viewport = grid_box.inner(Margin::new(1, 1));
+    let (scroll, cursor) = (model.scroll, model.cursor);
+    model.scroll = Point {
+        x: follow(scroll.x, cursor.x, viewport.width.into()),
+        y: follow(scroll.y, cursor.y, viewport.height.into()),
+    }
+    .clamped(max_scroll(grid, grid_box));
+}
+
+/// Scroll offset along one axis that keeps `cursor` within a viewport
+/// `viewport` cells long, changed from `scroll` as little as possible.
+fn follow(scroll: usize, cursor: usize, viewport: usize) -> usize {
+    if cursor < scroll {
+        cursor
+    } else if cursor >= scroll + viewport {
+        (cursor + 1).saturating_sub(viewport)
+    } else {
+        scroll
+    }
 }
 
 /// How far `grid` can scroll inside `grid_box`: the cells that do not fit
 /// inside its borders.
-fn max_scroll<C: Cell>(grid: &Grid<C>, grid_box: Rect) -> Scroll {
+fn max_scroll<C: Cell>(grid: &Grid<C>, grid_box: Rect) -> Point {
     let viewport = grid_box.inner(Margin::new(1, 1));
-    Scroll {
+    Point {
         x: grid.width().saturating_sub(viewport.width.into()),
         y: grid.height().saturating_sub(viewport.height.into()),
     }
@@ -287,11 +350,11 @@ impl Areas {
         let [simulation, side] =
             Layout::horizontal([Constraint::Fill(1), Constraint::Length(SIDE_PANEL_WIDTH)])
                 .areas(screen);
-        // Controls: 5 lines of text, state chart: one line per state; + 2 border lines each.
+        // Controls: 6 lines of text, state chart: one line per state; + 2 border lines each.
         let chart_height = to_u16(C::STATES.len()).saturating_add(2);
         let [info, controls, states] = Layout::vertical([
             Constraint::Fill(1),
-            Constraint::Length(7),
+            Constraint::Length(8),
             Constraint::Length(chart_height),
         ])
         .areas(side);
@@ -331,7 +394,7 @@ fn render_grid<C: Cell, R: Rule<C>>(model: &Model<'_, C, R>, frame: &mut Frame, 
     // `update` keeps the scroll in range; this only covers a resize it has not seen yet.
     let scroll = model.scroll.clamped(max);
     let offset = (to_u16(scroll.y), to_u16(scroll.x));
-    let paragraph = Paragraph::new(grid_text(grid)).block(Block::bordered());
+    let paragraph = Paragraph::new(grid_text(grid, model.cursor)).block(Block::bordered());
     frame.render_widget(paragraph.scroll(offset), area);
 
     let viewport = area.inner(Margin::new(1, 1));
@@ -366,12 +429,26 @@ fn render_scrollbar(
     frame.render_stateful_widget(Scrollbar::new(orientation), area, &mut state);
 }
 
-/// One line per row, each cell its symbol in the colours from `Cell::style`.
-fn grid_text<C: Cell>(grid: &Grid<C>) -> Text<'static> {
+/// Style of the cell under the cursor: it replaces the cell's own colours
+/// (which may hide its symbol), so the symbol stays readable.
+const CURSOR_STYLE: Style = Style::new().fg(Color::White).bg(Color::Magenta);
+
+/// One line per row, each cell its symbol in the colours from `Cell::style`,
+/// except the cell under `cursor`.
+fn grid_text<C: Cell>(grid: &Grid<C>, cursor: Point) -> Text<'static> {
     grid.rows()
-        .map(|row| {
+        .enumerate()
+        .map(|(y, row)| {
             row.iter()
-                .map(|cell| Span::styled(cell.to_char().to_string(), cell.style()))
+                .enumerate()
+                .map(|(x, cell)| {
+                    let style = if (Point { x, y }) == cursor {
+                        CURSOR_STYLE
+                    } else {
+                        cell.style()
+                    };
+                    Span::styled(cell.to_char().to_string(), style)
+                })
                 .collect::<Line>()
         })
         .collect()
@@ -429,20 +506,33 @@ fn to_u64(n: usize) -> u64 {
 /// Run state and the options the simulation was started with.
 fn info_panel<C: Cell, R: Rule<C>>(model: &Model<'_, C, R>) -> Paragraph<'static> {
     let args = model.args;
-    let text = format!(
-        "State: {:?}\n\
-         Rule: {}\n\
+    let state = Span::styled(format!("{:?}", model.state), model.state.style());
+    let mut text = Text::from(Line::from(vec![Span::raw("State: "), state]));
+    let options = format!(
+        "Rule: {}\n\
          Delay: {} ms\n\
          Grid: {} x {}\n\
-         Edge mode: {:?}",
-        model.state,
+         Edge mode: {:?}\n\
+         Cursor: {}",
         args.rule,
         model.delay.as_millis(),
         args.width,
         args.height,
         args.edge,
+        cursor_label(model),
     );
+    text.extend(Text::from(options));
     Paragraph::new(text).block(Block::bordered().title("Info"))
+}
+
+/// Cursor position and the state of the cell under it; just the position if
+/// the cursor is outside the grid (which `update` never lets happen).
+fn cursor_label<C: Cell, R: Rule<C>>(model: &Model<'_, C, R>) -> String {
+    let Point { x, y } = model.cursor;
+    match model.sim.grid().get(x, y) {
+        Ok(cell) => format!("{x}, {y} ({cell:?})"),
+        Err(_) => format!("{x}, {y}"),
+    }
 }
 
 /// Key bindings, as handled by `key_message`.
@@ -451,7 +541,8 @@ fn controls_panel() -> Paragraph<'static> {
         "Space   pause / resume\n\
          n       next step\n\
          + / -   faster / slower\n\
-         arrows  scroll the grid\n\
+         arrows  move the cursor\n\
+         Enter   toggle cell state\n\
          q       quit",
     )
     .block(Block::bordered().title("Controls"))
@@ -494,7 +585,8 @@ mod tests {
         assert_eq!(key_message(KeyCode::Char('='), none), Some(Message::Faster));
         assert_eq!(key_message(KeyCode::Char('-'), none), Some(Message::Slower));
         assert_eq!(key_message(KeyCode::Char('n'), none), Some(Message::Step));
-        let up = Some(Message::Scroll(Direction::Up));
+        let up = Some(Message::MoveCursor(Direction::Up));
+        assert_eq!(key_message(KeyCode::Enter, none), Some(Message::ToggleCell));
         assert_eq!(key_message(KeyCode::Up, none), up);
         let quit = key_message(KeyCode::Char('c'), KeyModifiers::CONTROL);
         assert_eq!(quit, Some(Message::Quit));
@@ -502,16 +594,16 @@ mod tests {
     }
 
     #[test]
-    fn scroll_moves_and_stays_in_range() {
-        let max = Scroll { x: 2, y: 0 };
-        let start = Scroll::default();
+    fn point_moves_and_stays_in_range() {
+        let max = Point { x: 2, y: 0 };
+        let start = Point::default();
         assert_eq!(start.moved(Direction::Left), start);
         assert_eq!(
             start.moved(Direction::Right).clamped(max),
-            Scroll { x: 1, y: 0 }
+            Point { x: 1, y: 0 }
         );
         assert_eq!(start.moved(Direction::Down).clamped(max), start);
-        assert_eq!(Scroll { x: 5, y: 5 }.clamped(max), max);
+        assert_eq!(Point { x: 5, y: 5 }.clamped(max), max);
     }
 
     #[test]
@@ -519,8 +611,32 @@ mod tests {
         let grid: Grid<LifeCell> =
             Grid::new(10, 4, cellular_automaton::grid::EdgeMode::Dead).unwrap();
         let fits = Rect::new(0, 0, 12, 6);
-        assert_eq!(max_scroll(&grid, fits), Scroll::default());
+        assert_eq!(max_scroll(&grid, fits), Point::default());
         let narrow = Rect::new(0, 0, 7, 6);
-        assert_eq!(max_scroll(&grid, narrow), Scroll { x: 5, y: 0 });
+        assert_eq!(max_scroll(&grid, narrow), Point { x: 5, y: 0 });
+    }
+
+    #[test]
+    fn follow_keeps_cursor_in_viewport() {
+        // Cursor already visible: no change.
+        assert_eq!(follow(2, 4, 5), 2);
+        // Cursor left of the viewport: it becomes the first visible cell.
+        assert_eq!(follow(5, 3, 5), 3);
+        // Cursor right of the viewport: it becomes the last visible cell.
+        assert_eq!(follow(0, 7, 5), 3);
+    }
+
+    #[test]
+    fn last_cell_is_bottom_right() {
+        let grid: Grid<LifeCell> =
+            Grid::new(10, 4, cellular_automaton::grid::EdgeMode::Dead).unwrap();
+        assert_eq!(last_cell(&grid), Point { x: 9, y: 3 });
+    }
+
+    #[test]
+    fn running_state_toggles() {
+        assert_eq!(RunningState::Running.toggled(), RunningState::Paused);
+        assert_eq!(RunningState::Paused.toggled(), RunningState::Running);
+        assert_eq!(RunningState::Done.toggled(), RunningState::Done);
     }
 }

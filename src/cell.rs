@@ -33,4 +33,36 @@ pub trait Cell: Clone + PartialEq + Default + Debug + 'static {
     /// Defined by each automaton so that colours live in the library,
     /// not in the application that draws the grid.
     fn style(&self) -> Style;
+
+    /// The state after this one in `STATES`, wrapping around to the first;
+    /// used to switch a cell's state by hand. A state missing from `STATES`
+    /// becomes the first one, and with no `STATES` at all the default.
+    fn toggled(&self) -> Self {
+        let states = Self::STATES;
+        let next = states
+            .iter()
+            .position(|state| state == self)
+            .map_or(0, |i| (i + 1) % states.len());
+        states.get(next).cloned().unwrap_or_default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rules::brians_brain::BrainCell;
+    use crate::test_utils::Bit;
+
+    #[test]
+    fn toggled_switches_between_two_states() {
+        assert_eq!(Bit::Off.toggled(), Bit::On);
+        assert_eq!(Bit::On.toggled(), Bit::Off);
+    }
+
+    #[test]
+    fn toggled_cycles_through_all_states_in_order() {
+        assert_eq!(BrainCell::Off.toggled(), BrainCell::On);
+        assert_eq!(BrainCell::On.toggled(), BrainCell::Dying);
+        assert_eq!(BrainCell::Dying.toggled(), BrainCell::Off);
+    }
 }

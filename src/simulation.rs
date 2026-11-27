@@ -36,6 +36,11 @@ impl<C: Cell, R: Rule<C>> Simulation<C, R> {
         &self.grid
     }
 
+    /// Current grid, for changing cells by hand; the generation counter is kept.
+    pub fn grid_mut(&mut self) -> &mut Grid<C> {
+        &mut self.grid
+    }
+
     /// Number of generations computed so far.
     pub fn generation(&self) -> usize {
         self.counter
@@ -64,5 +69,13 @@ mod tests {
         sim.step();
         assert_eq!(sim.generation(), 2);
         assert_eq!(sim.grid().to_string(), "..#.\n");
+    }
+
+    #[test]
+    fn grid_mut_changes_grid_but_not_generation() {
+        let mut sim = Simulation::new(grid("....", EdgeMode::Dead), CopyFromLeft);
+        sim.grid_mut().toggle(2, 0).unwrap();
+        assert_eq!(sim.grid().to_string(), "..#.\n");
+        assert_eq!(sim.generation(), 0);
     }
 }
