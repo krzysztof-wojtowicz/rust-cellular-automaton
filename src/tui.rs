@@ -40,7 +40,7 @@ pub fn run<C: Cell, R: Rule<C>>(
 
 /// The TEA main loop: view → wait for a message → update, until the model is done.
 ///
-/// Shows generations 0..steps-1, each for `model.delay`.
+/// Shows generations 0..=steps, each for `model.delay`.
 fn run_loop<C: Cell, R: Rule<C>>(
     terminal: &mut DefaultTerminal,
     model: &mut Model<'_, C, R>,
@@ -184,7 +184,7 @@ fn update<C: Cell, R: Rule<C>>(
 ) -> cellular_automaton::Result<()> {
     match msg {
         Message::Next => advance(model),
-        Message::Step if model.state == RunningState::Paused => advance(model),
+        Message::Step if model.state == RunningState::Paused => step_by_hand(model),
         Message::Step => {}
         Message::TogglePause => model.state = model.state.toggled(),
         Message::Faster => model.delay = faster(model.delay),
@@ -207,12 +207,27 @@ fn update<C: Cell, R: Rule<C>>(
     Ok(())
 }
 
-/// Computes the next generation; finishes once `args.steps` generations are reached.
+/// The current generation has been shown for its delay: computes the next
+/// one, or finishes if this was the last one (`args.steps`).
 fn advance<C: Cell, R: Rule<C>>(model: &mut Model<'_, C, R>) {
-    model.sim.step();
-    if model.sim.generation() >= model.args.steps {
+    if is_last_generation(model) {
         model.state = RunningState::Done;
+    } else {
+        model.sim.step();
     }
+}
+
+/// Computes the next generation on the user's request; does nothing on the
+/// last one, which stays on screen until the simulation is resumed or quit.
+fn step_by_hand<C: Cell, R: Rule<C>>(model: &mut Model<'_, C, R>) {
+    if !is_last_generation(model) {
+        model.sim.step();
+    }
+}
+
+/// Whether the current generation is the last one to compute (`args.steps`).
+fn is_last_generation<C: Cell, R: Rule<C>>(model: &Model<'_, C, R>) -> bool {
+    model.sim.generation() >= model.args.steps
 }
 
 /// Shortest delay `Message::Faster` goes down to.
@@ -551,10 +566,55 @@ fn controls_panel() -> Paragraph<'static> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cellular_automaton::rules::game_of_life::LifeCell;
+    use cellular_automaton::grid::EdgeMode;
+    use cellular_automaton::rules::game_of_life::{GameOfLife, LifeCell};
+    use clap::Parser;
 
     fn ms(n: u64) -> Duration {
         Duration::from_millis(n)
+    }
+
+    fn args_with_steps(steps: &str) -> Args {
+        Args::try_parse_from(["cellular-automaton", "--steps", steps]).unwrap()
+    }
+
+    /// A running model of an empty 3x3 Game of Life grid.
+    fn model(args: &Args) -> Model<'_, LifeCell, GameOfLife> {
+        let grid = Grid::new(3, 3, EdgeMode::Dead).unwrap();
+        Model {
+            sim: Simulation::new(grid, GameOfLife {}),
+            state: RunningState::Running,
+            scroll: Point::default(),
+            cursor: Point::default(),
+            screen: Size::new(80, 24),
+            delay: ms(100),
+            args,
+        }
+    }
+
+    #[test]
+    fn last_generation_is_shown_before_finishing() {
+        let args = args_with_steps("2");
+        let mut model = model(&args);
+        for generation in 1..=2 {
+            update(&mut model, Message::Next).unwrap();
+            assert_eq!(model.sim.generation(), generation);
+            assert_eq!(model.state, RunningState::Running);
+        }
+        update(&mut model, Message::Next).unwrap();
+        assert_eq!(model.sim.generation(), 2);
+        assert_eq!(model.state, RunningState::Done);
+    }
+
+    #[test]
+    fn step_by_hand_stops_at_last_generation() {
+        let args = args_with_steps("1");
+        let mut model = model(&args);
+        update(&mut model, Message::TogglePause).unwrap();
+        update(&mut model, Message::Step).unwrap();
+        update(&mut model, Message::Step).unwrap();
+        assert_eq!(model.sim.generation(), 1);
+        assert_eq!(model.state, RunningState::Paused);
     }
 
     #[test]

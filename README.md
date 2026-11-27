@@ -113,7 +113,9 @@ The screen is split into the simulation view on the left and a side panel on the
 
 The cell under the cursor cycles through the states of its automaton in the order of
 `Cell::STATES` (e.g. off → on → dying → off in Brian's Brain); toggling a cell does not
-change the generation counter. The simulation ends after `--steps` generations or on `q`.
+change the generation counter. Generations `0` to `--steps` are shown, each for the current
+delay; the simulation ends after the last one has been shown, or on `q`. While paused,
+`n` stops at the last generation, which stays on screen until the simulation is resumed.
 
 ## Life-like rules (B/S notation)
 
