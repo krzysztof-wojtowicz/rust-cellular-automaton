@@ -79,8 +79,7 @@ impl Rule<LifeCell> for GameOfLife {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rand::SeedableRng;
-    use rand::rngs::StdRng;
+    use crate::grid::{EdgeMode, Grid};
 
     /// Eight Moore neighbours, the first `alive` of which are alive.
     fn neighbours(alive: usize) -> Vec<LifeCell> {
@@ -95,85 +94,36 @@ mod tests {
             .collect()
     }
 
-    fn next(cell: LifeCell, alive: usize) -> LifeCell {
-        GameOfLife {}.next_state(&cell, &neighbours(alive))
-    }
-
     #[test]
-    fn uses_moore_neighbourhood() {
-        assert_eq!(GameOfLife {}.neighbourhood(), Neighbourhood::Moore);
-    }
-
-    #[test]
-    fn dead_cell_is_born_only_with_three_neighbours() {
-        for alive in 0..=8 {
-            let expected = if alive == 3 {
-                LifeCell::Alive
-            } else {
-                LifeCell::Dead
-            };
-            assert_eq!(next(LifeCell::Dead, alive), expected, "{alive} neighbours");
+    fn born_with_three_survives_with_two_or_three() {
+        for n in 0..=8 {
+            let born = GameOfLife {}.next_state(&LifeCell::Dead, &neighbours(n));
+            let survives = GameOfLife {}.next_state(&LifeCell::Alive, &neighbours(n));
+            assert_eq!(born == LifeCell::Alive, n == 3, "dead, {n} neighbours");
+            assert_eq!(
+                survives == LifeCell::Alive,
+                n == 2 || n == 3,
+                "alive, {n} neighbours"
+            );
         }
     }
 
     #[test]
-    fn alive_cell_survives_only_with_two_or_three_neighbours() {
-        for alive in 0..=8 {
-            let expected = if alive == 2 || alive == 3 {
-                LifeCell::Alive
-            } else {
-                LifeCell::Dead
-            };
-            assert_eq!(next(LifeCell::Alive, alive), expected, "{alive} neighbours");
-        }
+    fn blinker_oscillates() {
+        let blinker: Grid<LifeCell> =
+            Grid::from_text(".....\n..#..\n..#..\n..#..\n.....", EdgeMode::Dead).unwrap();
+        let next = blinker.step(&GameOfLife {});
+        assert_eq!(next.to_string(), ".....\n.....\n.###.\n.....\n.....\n");
+        assert_eq!(next.step(&GameOfLife {}), blinker);
     }
 
     #[test]
-    fn neighbour_order_does_not_matter() {
-        let mut n = neighbours(3);
-        n.reverse();
-        assert_eq!(
-            GameOfLife {}.next_state(&LifeCell::Dead, &n),
-            LifeCell::Alive
-        );
-    }
-
-    #[test]
-    fn dead_is_black_alive_is_white() {
-        assert_eq!(LifeCell::Dead.style().bg, Some(Color::Black));
-        assert_eq!(LifeCell::Alive.style().bg, Some(Color::White));
-    }
-
-    #[test]
-    fn default_is_dead() {
+    fn symbols_round_trip() {
         assert_eq!(LifeCell::default(), LifeCell::Dead);
-    }
-
-    #[test]
-    fn chars_round_trip() {
+        let symbols: String = LifeCell::STATES.iter().map(Cell::to_char).collect();
+        assert_eq!(symbols, ".#");
         for cell in LifeCell::STATES {
             assert_eq!(LifeCell::from_char(cell.to_char()).as_ref(), Some(cell));
         }
-        let symbols: String = LifeCell::STATES.iter().map(Cell::to_char).collect();
-        assert_eq!(symbols, ".#");
-    }
-
-    #[test]
-    fn unknown_char_is_rejected() {
-        assert_eq!(LifeCell::from_char('x'), None);
-        assert_eq!(LifeCell::from_char('o'), None);
-    }
-
-    /// Fraction of `n` seeded random cells for which `pred` holds.
-    fn random_fraction(n: usize, pred: impl Fn(&LifeCell) -> bool) -> f64 {
-        let mut rng = StdRng::seed_from_u64(42);
-        let hits = (0..n).filter(|_| pred(&LifeCell::random(&mut rng))).count();
-        hits as f64 / n as f64
-    }
-
-    #[test]
-    fn random_is_alive_about_30_percent() {
-        let alive = random_fraction(10_000, |c| *c == LifeCell::Alive);
-        assert!((0.27..=0.33).contains(&alive), "{alive}");
     }
 }

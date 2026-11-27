@@ -59,23 +59,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn names_are_parsed_ignoring_case() {
+    fn parses_names_and_rule_strings() {
         assert_eq!("life".parse::<RuleKind>().unwrap(), RuleKind::Life);
         assert_eq!("BRAIN".parse::<RuleKind>().unwrap(), RuleKind::Brain);
         assert_eq!("Ant".parse::<RuleKind>().unwrap(), RuleKind::Ant);
         assert_eq!("wire".parse::<RuleKind>().unwrap(), RuleKind::Wire);
-    }
-
-    #[test]
-    fn rule_strings_are_parsed_as_life_like() {
         assert_eq!(
             "B36/S23".parse::<RuleKind>().unwrap(),
             RuleKind::LifeLike("B36/S23".parse().unwrap())
         );
-    }
-
-    #[test]
-    fn unknown_rule_is_rejected() {
         assert!(matches!(
             "seeds".parse::<RuleKind>(),
             Err(Error::InvalidRule(t)) if t == "seeds"

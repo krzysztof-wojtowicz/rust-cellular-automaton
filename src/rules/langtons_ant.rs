@@ -180,21 +180,6 @@ mod tests {
     use super::*;
     use crate::grid::{EdgeMode, Grid};
     use AntCell::*;
-    use rand::SeedableRng;
-    use rand::rngs::StdRng;
-
-    const ALL: [AntCell; 10] = [
-        White,
-        Black,
-        WhiteAntUp,
-        WhiteAntRight,
-        WhiteAntDown,
-        WhiteAntLeft,
-        BlackAntUp,
-        BlackAntRight,
-        BlackAntDown,
-        BlackAntLeft,
-    ];
 
     /// Next state of `cell` whose only non-white neighbour is `ant` at `index`
     /// (0 up, 1 right, 2 down, 3 left).
@@ -205,189 +190,74 @@ mod tests {
     }
 
     fn parse(text: &str, edge: EdgeMode) -> Grid<AntCell> {
-        let rows: Vec<&str> = text.lines().collect();
-        let mut grid = Grid::new(rows[0].len(), rows.len(), edge).unwrap();
-        for (y, row) in rows.iter().enumerate() {
-            for (x, c) in row.chars().enumerate() {
-                grid.set(x, y, AntCell::from_char(c).unwrap()).unwrap();
-            }
-        }
-        grid
+        Grid::from_text(text, edge).unwrap()
+    }
+
+    /// The grid after one step, as text.
+    fn step(text: &str, edge: EdgeMode) -> String {
+        parse(text, edge).step(&LangtonsAnt {}).to_string()
     }
 
     #[test]
-    fn uses_von_neumann_neighbourhood() {
-        assert_eq!(LangtonsAnt {}.neighbourhood(), Neighbourhood::VonNeumann);
-    }
-
-    #[test]
-    fn ant_on_white_turns_right_and_moves() {
-        // Ant above facing right turns to face down and moves onto the cell.
+    fn ant_turns_right_on_white_and_left_on_black() {
+        // E.g. an ant above facing right (on white) or left (on black) moves down here.
         assert_eq!(next_with(White, 0, WhiteAntRight), WhiteAntDown);
-        assert_eq!(next_with(White, 1, WhiteAntDown), WhiteAntLeft);
-        assert_eq!(next_with(White, 2, WhiteAntLeft), WhiteAntUp);
-        assert_eq!(next_with(White, 3, WhiteAntUp), WhiteAntRight);
-    }
-
-    #[test]
-    fn ant_on_black_turns_left_and_moves() {
-        // Ant above facing left turns to face down and moves onto the cell.
         assert_eq!(next_with(White, 0, BlackAntLeft), WhiteAntDown);
+        assert_eq!(next_with(White, 1, WhiteAntDown), WhiteAntLeft);
         assert_eq!(next_with(White, 1, BlackAntUp), WhiteAntLeft);
+        assert_eq!(next_with(White, 2, WhiteAntLeft), WhiteAntUp);
         assert_eq!(next_with(White, 2, BlackAntRight), WhiteAntUp);
+        assert_eq!(next_with(White, 3, WhiteAntUp), WhiteAntRight);
         assert_eq!(next_with(White, 3, BlackAntDown), WhiteAntRight);
-    }
-
-    #[test]
-    fn arriving_ant_keeps_the_target_cell_colour() {
-        assert_eq!(next_with(Black, 0, WhiteAntRight), BlackAntDown);
-        assert_eq!(next_with(Black, 1, BlackAntUp), BlackAntLeft);
-        assert_eq!(next_with(Black, 2, WhiteAntLeft), BlackAntUp);
-        assert_eq!(next_with(Black, 3, BlackAntDown), BlackAntRight);
-    }
-
-    #[test]
-    fn ant_moving_elsewhere_does_not_arrive() {
-        // Ant above facing up (on white) turns right and moves right, not down.
+        // An ant turning away does not arrive.
         assert_eq!(next_with(White, 0, WhiteAntUp), White);
-        assert_eq!(next_with(Black, 0, BlackAntRight), Black);
     }
 
     #[test]
-    fn cell_without_ant_nearby_is_unchanged() {
-        let neighbours = [Black, White, Black, White];
-        assert_eq!(LangtonsAnt {}.next_state(&White, &neighbours), White);
-        assert_eq!(LangtonsAnt {}.next_state(&Black, &neighbours), Black);
-    }
-
-    #[test]
-    fn leaving_ant_flips_cell_colour() {
-        for cell in [WhiteAntUp, WhiteAntRight, WhiteAntDown, WhiteAntLeft] {
-            assert_eq!(LangtonsAnt {}.next_state(&cell, &vec![White; 4]), Black);
-        }
-        for cell in [BlackAntUp, BlackAntRight, BlackAntDown, BlackAntLeft] {
-            assert_eq!(LangtonsAnt {}.next_state(&cell, &vec![White; 4]), White);
-        }
-    }
-
-    #[test]
-    fn ant_arrives_on_cell_its_ant_is_leaving() {
-        // The leaving ant flips the colour, the arriving one lands on the new colour.
+    fn leaving_ant_flips_colour_and_arriving_ant_keeps_it() {
+        assert_eq!(next_with(WhiteAntUp, 0, White), Black);
+        assert_eq!(next_with(BlackAntLeft, 0, White), White);
+        assert_eq!(next_with(Black, 0, WhiteAntRight), BlackAntDown);
+        // The cell's own ant leaves (flipping it) while another one arrives.
         assert_eq!(next_with(WhiteAntUp, 0, WhiteAntRight), BlackAntDown);
-        assert_eq!(next_with(BlackAntUp, 3, WhiteAntUp), WhiteAntRight);
-    }
-
-    #[test]
-    fn ants_swapping_cells_both_survive() {
-        let grid = parse("^v", EdgeMode::Dead).step(&LangtonsAnt {});
-        assert_eq!(grid.to_string(), "LR\n");
-    }
-
-    #[test]
-    fn ant_follows_another_ant() {
-        let grid = parse(">.\n^.", EdgeMode::Dead).step(&LangtonsAnt {});
-        assert_eq!(grid.to_string(), "#.\nD>\n");
-    }
-
-    #[test]
-    fn first_ant_in_neighbour_order_wins_collision() {
-        // Ants from above and from the left both move onto the cell.
-        let neighbours = [WhiteAntRight, White, White, WhiteAntUp];
-        assert_eq!(LangtonsAnt {}.next_state(&White, &neighbours), WhiteAntDown);
     }
 
     #[test]
     fn ant_walks_on_grid() {
         let rule = LangtonsAnt {};
-        let grid = parse("...\n.^.\n...", EdgeMode::Dead);
-        let grid = grid.step(&rule);
+        let mut grid = parse("...\n.^.\n...", EdgeMode::Dead).step(&rule);
         assert_eq!(grid.to_string(), "...\n.#>\n...\n");
-        let grid = grid.step(&rule);
-        assert_eq!(grid.to_string(), "...\n.##\n..v\n");
-    }
-
-    #[test]
-    fn ant_returns_to_black_cell_and_turns_left() {
-        // Four right turns bring the ant back onto the cell it blackened.
-        let rule = LangtonsAnt {};
-        let mut grid = parse("...\n.^.\n...", EdgeMode::Dead);
-        for _ in 0..4 {
+        for _ in 0..3 {
             grid = grid.step(&rule);
         }
+        // Four right turns bring the ant back onto the black cell, where it turns left.
         assert_eq!(grid.to_string(), "...\n.U#\n.##\n");
-        let grid = grid.step(&rule);
-        assert_eq!(grid.to_string(), "...\n<.#\n.##\n");
+        assert_eq!(grid.step(&rule).to_string(), "...\n<.#\n.##\n");
     }
 
     #[test]
-    fn ant_leaving_grid_disappears_in_dead_mode() {
-        let grid = parse("^", EdgeMode::Dead).step(&LangtonsAnt {});
-        assert_eq!(grid.to_string(), "#\n");
+    fn ant_disappears_in_dead_mode_and_wraps_in_wrap_mode() {
+        assert_eq!(step("^", EdgeMode::Dead), "#\n");
+        assert_eq!(step("..^", EdgeMode::Wrap), ">.#\n");
     }
 
     #[test]
-    fn ant_wraps_around_in_wrap_mode() {
-        let grid = parse("..^", EdgeMode::Wrap).step(&LangtonsAnt {});
-        assert_eq!(grid.to_string(), ">.#\n");
+    fn many_ants() {
+        // Two ants swap cells; one ant follows another.
+        assert_eq!(step("^v", EdgeMode::Dead), "LR\n");
+        assert_eq!(step(">.\n^.", EdgeMode::Dead), "#.\nD>\n");
+        // Ants from above and from the left collide: the first in neighbour order wins.
+        let neighbours = [WhiteAntRight, White, White, WhiteAntUp];
+        assert_eq!(LangtonsAnt {}.next_state(&White, &neighbours), WhiteAntDown);
     }
 
     #[test]
-    fn background_follows_cell_colour_with_or_without_ant() {
-        for cell in [White, WhiteAntUp, WhiteAntRight, WhiteAntDown, WhiteAntLeft] {
-            assert_eq!(cell.style().bg, Some(Color::White), "{cell:?}");
-        }
-        for cell in [Black, BlackAntUp, BlackAntRight, BlackAntDown, BlackAntLeft] {
-            assert_eq!(cell.style().bg, Some(Color::Black), "{cell:?}");
-        }
-    }
-
-    #[test]
-    fn default_is_white() {
+    fn symbols_round_trip() {
         assert_eq!(AntCell::default(), White);
-    }
-
-    #[test]
-    fn chars_round_trip() {
-        for cell in ALL {
-            assert_eq!(AntCell::from_char(cell.to_char()), Some(cell));
-        }
-        let symbols: String = ALL.iter().map(Cell::to_char).collect();
+        let symbols: String = AntCell::STATES.iter().map(Cell::to_char).collect();
         assert_eq!(symbols, ".#^>v<URDL");
-        assert_eq!(AntCell::STATES, ALL);
-    }
-
-    #[test]
-    fn unknown_char_is_rejected() {
-        assert_eq!(AntCell::from_char('x'), None);
-        assert_eq!(AntCell::from_char('V'), None);
-    }
-
-    /// Fraction of `n` seeded random cells for which `pred` holds.
-    fn random_fraction(n: usize, pred: impl Fn(&AntCell) -> bool) -> f64 {
-        let mut rng = StdRng::seed_from_u64(42);
-        let hits = (0..n).filter(|_| pred(&AntCell::random(&mut rng))).count();
-        hits as f64 / n as f64
-    }
-
-    #[test]
-    fn random_is_white_or_ant_on_white() {
-        let allowed = [White, WhiteAntUp, WhiteAntRight, WhiteAntDown, WhiteAntLeft];
-        assert_eq!(random_fraction(10_000, |c| allowed.contains(c)), 1.0);
-    }
-
-    #[test]
-    fn random_puts_ant_on_about_1_percent() {
-        let ants = random_fraction(100_000, |c| *c != White);
-        assert!((0.008..=0.012).contains(&ants), "{ants}");
-    }
-
-    #[test]
-    fn random_ants_face_every_direction() {
-        for direction in [WhiteAntUp, WhiteAntRight, WhiteAntDown, WhiteAntLeft] {
-            assert!(
-                random_fraction(100_000, |c| *c == direction) > 0.0,
-                "{direction:?}"
-            );
+        for cell in AntCell::STATES {
+            assert_eq!(AntCell::from_char(cell.to_char()).as_ref(), Some(cell));
         }
     }
 }

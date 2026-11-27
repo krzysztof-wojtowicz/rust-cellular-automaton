@@ -112,3 +112,28 @@ fn build_grid<C: Cell>(args: &Args) -> cellular_automaton::Result<Grid<C>> {
         None => Grid::random(args.width, args.height, args.edge, &mut rand::rng()),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cellular_automaton::Error;
+    use cellular_automaton::rules::game_of_life::LifeCell;
+
+    fn args(options: &[&str]) -> Args {
+        Args::try_parse_from(std::iter::once("cellular-automaton").chain(options.iter().copied()))
+            .unwrap()
+    }
+
+    #[test]
+    fn build_grid_centres_pattern_or_fills_randomly() {
+        let blinker = format!("{}/data/life_blinker.txt", env!("CARGO_MANIFEST_DIR"));
+        let grid = build_grid::<LifeCell>(&args(&["-w", "5", "-h", "5", "-f", &blinker])).unwrap();
+        assert_eq!(grid.to_string(), ".....\n.....\n.###.\n.....\n.....\n");
+        let random = build_grid::<LifeCell>(&args(&["-w", "7", "-h", "3"])).unwrap();
+        assert_eq!((random.width(), random.height()), (7, 3));
+        assert!(matches!(
+            build_grid::<LifeCell>(&args(&["-w", "2", "-f", &blinker])),
+            Err(Error::PatternDoesNotFit { .. })
+        ));
+    }
+}

@@ -51,16 +51,9 @@ pub trait Cell: Clone + PartialEq + Default + Debug + 'static {
 mod tests {
     use super::*;
     use crate::rules::brians_brain::BrainCell;
-    use crate::test_utils::Bit;
 
     #[test]
-    fn toggled_switches_between_two_states() {
-        assert_eq!(Bit::Off.toggled(), Bit::On);
-        assert_eq!(Bit::On.toggled(), Bit::Off);
-    }
-
-    #[test]
-    fn toggled_cycles_through_all_states_in_order() {
+    fn toggled_cycles_through_states_in_order() {
         assert_eq!(BrainCell::Off.toggled(), BrainCell::On);
         assert_eq!(BrainCell::On.toggled(), BrainCell::Dying);
         assert_eq!(BrainCell::Dying.toggled(), BrainCell::Off);

@@ -45,18 +45,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn moore_has_eight_distinct_neighbours_without_self() {
-        let n = Neighbourhood::Moore.neighbours();
-        assert_eq!(n.len(), 8);
-        assert!(!n.contains(&(0, 0)));
-        for (i, a) in n.iter().enumerate() {
-            assert!(!n[i + 1..].contains(a));
-            assert!(a.0.abs() <= 1 && a.1.abs() <= 1);
-        }
-    }
-
-    #[test]
-    fn von_neumann_is_up_right_down_left() {
+    fn neighbours_follow_documented_order() {
+        assert_eq!(
+            Neighbourhood::Moore.neighbours(),
+            &[
+                (-1, -1),
+                (0, -1),
+                (1, -1),
+                (-1, 0),
+                (1, 0),
+                (-1, 1),
+                (0, 1),
+                (1, 1)
+            ]
+        );
         assert_eq!(
             Neighbourhood::VonNeumann.neighbours(),
             &[(0, -1), (1, 0), (0, 1), (-1, 0)]

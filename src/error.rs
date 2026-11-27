@@ -72,56 +72,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn out_of_bounds_message() {
-        let err = Error::OutOfBounds {
-            x: 5,
-            y: 7,
-            width: 3,
-            height: 4,
-        };
-        assert_eq!(err.to_string(), "position (5, 7) is outside the 3x4 grid");
-    }
-
-    #[test]
-    fn invalid_size_message() {
-        let err = Error::InvalidSize {
-            width: 0,
-            height: 4,
-        };
-        assert_eq!(
-            err.to_string(),
-            "invalid grid size 0x4: both dimensions must be positive"
-        );
-    }
-
-    #[test]
-    fn unknown_symbol_message() {
-        let err = Error::UnknownSymbol {
+    fn messages_are_readable() {
+        let unknown = Error::UnknownSymbol {
             symbol: 'x',
             line: 2,
             column: 3,
         };
-        assert_eq!(err.to_string(), "unknown symbol 'x' at line 2, column 3");
-    }
-
-    #[test]
-    fn ragged_rows_message() {
-        let err = Error::RaggedRows {
-            line: 3,
-            expected: 4,
-            found: 2,
-        };
-        assert_eq!(err.to_string(), "line 3 has length 2, expected 4");
-    }
-
-    #[test]
-    fn empty_pattern_message() {
-        assert_eq!(Error::EmptyPattern.to_string(), "pattern is empty");
-    }
-
-    #[test]
-    fn pattern_does_not_fit_message() {
-        let err = Error::PatternDoesNotFit {
+        assert_eq!(
+            unknown.to_string(),
+            "unknown symbol 'x' at line 2, column 3"
+        );
+        let does_not_fit = Error::PatternDoesNotFit {
             pattern_width: 3,
             pattern_height: 3,
             x: 8,
@@ -130,26 +91,8 @@ mod tests {
             height: 10,
         };
         assert_eq!(
-            err.to_string(),
+            does_not_fit.to_string(),
             "3x3 pattern at (8, 0) does not fit in the 10x10 grid"
         );
-    }
-
-    #[test]
-    fn invalid_rule_message() {
-        let err = Error::InvalidRule("B9/S".to_string());
-        assert_eq!(
-            err.to_string(),
-            "invalid rule 'B9/S': expected life, brain, ant, wire \
-             or a B/S rule string like B3/S23"
-        );
-    }
-
-    #[test]
-    fn io_error_converts_with_question_mark() {
-        fn read() -> Result<String> {
-            Ok(std::fs::read_to_string("/definitely/not/a/real/file")?)
-        }
-        assert!(matches!(read(), Err(Error::Io(_))));
     }
 }

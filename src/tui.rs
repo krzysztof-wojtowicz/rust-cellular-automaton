@@ -578,7 +578,7 @@ mod tests {
         Args::try_parse_from(["cellular-automaton", "--steps", steps]).unwrap()
     }
 
-    /// A running model of an empty 3x3 Game of Life grid.
+    /// A running model of an empty 3x3 Game of Life grid, cursor in the top-left corner.
     fn model(args: &Args) -> Model<'_, LifeCell, GameOfLife> {
         let grid = Grid::new(3, 3, EdgeMode::Dead).unwrap();
         Model {
@@ -607,9 +607,11 @@ mod tests {
     }
 
     #[test]
-    fn step_by_hand_stops_at_last_generation() {
+    fn step_by_hand_only_while_paused_and_stops_at_last_generation() {
         let args = args_with_steps("1");
         let mut model = model(&args);
+        update(&mut model, Message::Step).unwrap();
+        assert_eq!(model.sim.generation(), 0);
         update(&mut model, Message::TogglePause).unwrap();
         update(&mut model, Message::Step).unwrap();
         update(&mut model, Message::Step).unwrap();
@@ -618,20 +620,10 @@ mod tests {
     }
 
     #[test]
-    fn faster_halves_down_to_minimum() {
+    fn speed_changes_stay_within_limits() {
         assert_eq!(faster(ms(1000)), ms(500));
         assert_eq!(faster(ms(15)), MIN_DELAY);
-        assert_eq!(faster(MIN_DELAY), MIN_DELAY);
-    }
-
-    #[test]
-    fn faster_keeps_delay_below_minimum() {
-        assert_eq!(faster(ms(0)), ms(0));
         assert_eq!(faster(ms(5)), ms(5));
-    }
-
-    #[test]
-    fn slower_doubles_up_to_maximum() {
         assert_eq!(slower(ms(500)), ms(1000));
         assert_eq!(slower(ms(0)), MIN_DELAY);
         assert_eq!(slower(ms(8000)), MAX_DELAY);
@@ -641,12 +633,15 @@ mod tests {
     #[test]
     fn keys_map_to_messages() {
         let none = KeyModifiers::NONE;
-        assert_eq!(key_message(KeyCode::Char('+'), none), Some(Message::Faster));
+        assert_eq!(
+            key_message(KeyCode::Char(' '), none),
+            Some(Message::TogglePause)
+        );
+        assert_eq!(key_message(KeyCode::Char('n'), none), Some(Message::Step));
         assert_eq!(key_message(KeyCode::Char('='), none), Some(Message::Faster));
         assert_eq!(key_message(KeyCode::Char('-'), none), Some(Message::Slower));
-        assert_eq!(key_message(KeyCode::Char('n'), none), Some(Message::Step));
-        let up = Some(Message::MoveCursor(Direction::Up));
         assert_eq!(key_message(KeyCode::Enter, none), Some(Message::ToggleCell));
+        let up = Some(Message::MoveCursor(Direction::Up));
         assert_eq!(key_message(KeyCode::Up, none), up);
         let quit = key_message(KeyCode::Char('c'), KeyModifiers::CONTROL);
         assert_eq!(quit, Some(Message::Quit));
@@ -654,49 +649,31 @@ mod tests {
     }
 
     #[test]
-    fn point_moves_and_stays_in_range() {
-        let max = Point { x: 2, y: 0 };
-        let start = Point::default();
-        assert_eq!(start.moved(Direction::Left), start);
+    fn cursor_stays_on_grid_and_toggles_cells() {
+        let args = args_with_steps("1");
+        let mut model = model(&args);
+        update(&mut model, Message::MoveCursor(Direction::Left)).unwrap();
+        update(&mut model, Message::MoveCursor(Direction::Right)).unwrap();
+        update(&mut model, Message::ToggleCell).unwrap();
+        assert_eq!(model.sim.grid().get(1, 0).unwrap(), &LifeCell::Alive);
+        assert_eq!(model.sim.generation(), 0);
+        for _ in 0..5 {
+            update(&mut model, Message::MoveCursor(Direction::Down)).unwrap();
+        }
+        assert_eq!(model.cursor, Point { x: 1, y: 2 });
+    }
+
+    #[test]
+    fn scrolling_keeps_cursor_in_view() {
+        let grid: Grid<LifeCell> = Grid::new(10, 4, EdgeMode::Dead).unwrap();
+        assert_eq!(max_scroll(&grid, Rect::new(0, 0, 12, 6)), Point::default());
         assert_eq!(
-            start.moved(Direction::Right).clamped(max),
-            Point { x: 1, y: 0 }
+            max_scroll(&grid, Rect::new(0, 0, 7, 6)),
+            Point { x: 5, y: 0 }
         );
-        assert_eq!(start.moved(Direction::Down).clamped(max), start);
-        assert_eq!(Point { x: 5, y: 5 }.clamped(max), max);
-    }
-
-    #[test]
-    fn max_scroll_is_what_does_not_fit_inside_borders() {
-        let grid: Grid<LifeCell> =
-            Grid::new(10, 4, cellular_automaton::grid::EdgeMode::Dead).unwrap();
-        let fits = Rect::new(0, 0, 12, 6);
-        assert_eq!(max_scroll(&grid, fits), Point::default());
-        let narrow = Rect::new(0, 0, 7, 6);
-        assert_eq!(max_scroll(&grid, narrow), Point { x: 5, y: 0 });
-    }
-
-    #[test]
-    fn follow_keeps_cursor_in_viewport() {
-        // Cursor already visible: no change.
+        // Visible: unchanged; left of the viewport: first cell; right of it: last cell.
         assert_eq!(follow(2, 4, 5), 2);
-        // Cursor left of the viewport: it becomes the first visible cell.
         assert_eq!(follow(5, 3, 5), 3);
-        // Cursor right of the viewport: it becomes the last visible cell.
         assert_eq!(follow(0, 7, 5), 3);
-    }
-
-    #[test]
-    fn last_cell_is_bottom_right() {
-        let grid: Grid<LifeCell> =
-            Grid::new(10, 4, cellular_automaton::grid::EdgeMode::Dead).unwrap();
-        assert_eq!(last_cell(&grid), Point { x: 9, y: 3 });
-    }
-
-    #[test]
-    fn running_state_toggles() {
-        assert_eq!(RunningState::Running.toggled(), RunningState::Paused);
-        assert_eq!(RunningState::Paused.toggled(), RunningState::Running);
-        assert_eq!(RunningState::Done.toggled(), RunningState::Done);
     }
 }

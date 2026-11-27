@@ -19,18 +19,15 @@ pub trait Rule<C: Cell> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::test_utils::{Bit, CopyFromAbove};
+    use crate::grid::EdgeMode;
+    use crate::test_utils::{CopyFromAbove, CopyFromLeft, grid};
 
+    /// `Grid::step` passes neighbours in the documented order:
+    /// von Neumann index 0 is the upper neighbour, index 3 the left one.
     #[test]
-    fn rule_reports_its_neighbourhood() {
-        assert_eq!(CopyFromAbove.neighbourhood(), Neighbourhood::VonNeumann);
-    }
-
-    #[test]
-    fn rule_uses_documented_neighbour_order() {
-        // VonNeumann order: up, right, down, left.
-        let neighbours = [Bit::On, Bit::Off, Bit::Off, Bit::Off];
-        assert_eq!(CopyFromAbove.next_state(&Bit::Off, &neighbours), Bit::On);
+    fn neighbours_are_passed_in_documented_order() {
+        let start = grid("#.\n..", EdgeMode::Dead);
+        assert_eq!(start.step(&CopyFromAbove).to_string(), "..\n#.\n");
+        assert_eq!(start.step(&CopyFromLeft).to_string(), ".#\n..\n");
     }
 }

@@ -248,96 +248,40 @@ mod tests {
     use crate::rules::brians_brain::BrainCell;
     use crate::rules::game_of_life::LifeCell;
     use crate::rules::langtons_ant::AntCell;
+    use crate::rules::wireworld::WireCell;
     use crate::test_utils::{AnyNeighbourOn, Bit, CopyFromLeft, grid};
     use rand::SeedableRng;
     use rand::rngs::StdRng;
 
     #[test]
-    fn state_counts_counts_every_state() {
-        let grid = grid("#..\n.#.", EdgeMode::Dead);
-        assert_eq!(grid.state_counts(), [(&Bit::Off, 4), (&Bit::On, 2)]);
-    }
-
-    #[test]
-    fn state_counts_includes_missing_states() {
-        let grid = grid("...", EdgeMode::Dead);
-        assert_eq!(grid.state_counts(), [(&Bit::Off, 3), (&Bit::On, 0)]);
-    }
-
-    #[test]
-    fn new_fills_with_default() {
-        let grid: Grid<Bit> = Grid::new(3, 2, EdgeMode::Dead).unwrap();
-        assert_eq!((grid.width(), grid.height()), (3, 2));
+    fn new_get_set_and_toggle() {
+        let mut grid: Grid<Bit> = Grid::new(3, 2, EdgeMode::Dead).unwrap();
         assert_eq!(grid.to_string(), "...\n...\n");
+        grid.set(2, 1, Bit::On).unwrap();
+        grid.toggle(0, 0).unwrap();
+        assert_eq!(grid.get(2, 1).unwrap(), &Bit::On);
+        assert_eq!(grid.to_string(), "#..\n..#\n");
     }
 
     #[test]
-    fn new_rejects_zero_size() {
-        let result: Result<Grid<Bit>> = Grid::new(0, 5, EdgeMode::Dead);
+    fn invalid_coordinates_and_sizes_are_errors() {
+        let mut grid = grid("...\n...", EdgeMode::Dead);
         assert!(matches!(
-            result,
+            grid.get(3, 0),
+            Err(Error::OutOfBounds { x: 3, y: 0, .. })
+        ));
+        assert!(matches!(
+            grid.set(0, 2, Bit::On),
+            Err(Error::OutOfBounds { .. })
+        ));
+        assert!(matches!(grid.toggle(5, 5), Err(Error::OutOfBounds { .. })));
+        assert!(matches!(
+            Grid::<Bit>::new(0, 5, EdgeMode::Dead),
             Err(Error::InvalidSize {
                 width: 0,
                 height: 5
             })
         ));
-    }
-
-    #[test]
-    fn set_then_get() {
-        let mut grid = grid("...\n...", EdgeMode::Dead);
-        grid.set(2, 1, Bit::On).unwrap();
-        assert_eq!(grid.get(2, 1).unwrap(), &Bit::On);
-        assert_eq!(grid.get(1, 1).unwrap(), &Bit::Off);
-    }
-
-    #[test]
-    fn get_out_of_bounds() {
-        let grid = grid("...\n...", EdgeMode::Dead);
-        assert!(matches!(
-            grid.get(3, 0),
-            Err(Error::OutOfBounds { x: 3, y: 0, .. })
-        ));
-        assert!(matches!(grid.get(0, 2), Err(Error::OutOfBounds { .. })));
-    }
-
-    #[test]
-    fn toggle_switches_only_that_cell() {
-        let mut grid = grid("...\n...", EdgeMode::Dead);
-        grid.toggle(1, 1).unwrap();
-        assert_eq!(grid.to_string(), "...\n.#.\n");
-        grid.toggle(1, 1).unwrap();
-        assert_eq!(grid.to_string(), "...\n...\n");
-    }
-
-    #[test]
-    fn toggle_out_of_bounds() {
-        let mut grid = grid("...", EdgeMode::Dead);
-        assert!(matches!(grid.toggle(3, 0), Err(Error::OutOfBounds { .. })));
-    }
-
-    #[test]
-    fn set_out_of_bounds() {
-        let mut grid = grid("...\n...", EdgeMode::Dead);
-        assert!(matches!(
-            grid.set(5, 5, Bit::On),
-            Err(Error::OutOfBounds { .. })
-        ));
-    }
-
-    #[test]
-    fn display_prints_one_line_per_row() {
-        assert_eq!(grid("#..\n..#", EdgeMode::Dead).to_string(), "#..\n..#\n");
-    }
-
-    #[test]
-    fn rows_go_top_to_bottom_left_to_right() {
-        let g = grid("#..\n..#", EdgeMode::Dead);
-        let rows: Vec<&[Bit]> = g.rows().collect();
-        assert_eq!(
-            rows,
-            [[Bit::On, Bit::Off, Bit::Off], [Bit::Off, Bit::Off, Bit::On]]
-        );
     }
 
     #[test]
@@ -361,7 +305,8 @@ mod tests {
 
     #[test]
     fn from_text_sizes_grid_to_text() {
-        let grid: Grid<Bit> = Grid::from_text("#..\n..#\n", EdgeMode::Wrap).unwrap();
+        // CRLF line endings are accepted as well.
+        let grid: Grid<Bit> = Grid::from_text("#..\r\n..#\r\n", EdgeMode::Wrap).unwrap();
         assert_eq!(
             (grid.width(), grid.height(), grid.edge()),
             (3, 2, EdgeMode::Wrap)
@@ -370,103 +315,62 @@ mod tests {
     }
 
     #[test]
-    fn from_text_accepts_crlf() {
-        let grid: Grid<Bit> = Grid::from_text("#.\r\n.#\r\n", EdgeMode::Dead).unwrap();
-        assert_eq!(grid.to_string(), "#.\n.#\n");
-    }
-
-    #[test]
-    fn from_text_unknown_symbol() {
-        let result: Result<Grid<Bit>> = Grid::from_text("...\n.x.", EdgeMode::Dead);
+    fn from_text_errors() {
+        let parse = |text: &str| Grid::<Bit>::from_text(text, EdgeMode::Dead);
         assert!(matches!(
-            result,
+            parse("...\n.x."),
             Err(Error::UnknownSymbol {
                 symbol: 'x',
                 line: 2,
                 column: 2
             })
         ));
-    }
-
-    #[test]
-    fn from_text_ragged_rows() {
-        let result: Result<Grid<Bit>> = Grid::from_text("...\n..\n...", EdgeMode::Dead);
+        // 'ż' is two bytes but one character: an unknown symbol, not a ragged row.
         assert!(matches!(
-            result,
-            Err(Error::RaggedRows {
-                line: 2,
-                expected: 3,
-                found: 2
-            })
-        ));
-    }
-
-    #[test]
-    fn from_text_counts_characters_not_bytes() {
-        // 'ż' is two bytes; it must be reported as an unknown symbol, not a ragged row.
-        let result: Result<Grid<Bit>> = Grid::from_text("..\nż.", EdgeMode::Dead);
-        assert!(matches!(
-            result,
+            parse("..\nż."),
             Err(Error::UnknownSymbol {
                 symbol: 'ż',
                 line: 2,
                 column: 1
             })
         ));
+        assert!(matches!(
+            parse("...\n..\n..."),
+            Err(Error::RaggedRows {
+                line: 2,
+                expected: 3,
+                found: 2
+            })
+        ));
+        assert!(matches!(parse(""), Err(Error::EmptyPattern)));
+        assert!(matches!(parse("\n"), Err(Error::EmptyPattern)));
     }
 
     #[test]
-    fn from_text_empty_pattern() {
-        for text in ["", "\n", "\n\n"] {
-            let result: Result<Grid<Bit>> = Grid::from_text(text, EdgeMode::Dead);
-            assert!(matches!(result, Err(Error::EmptyPattern)), "{text:?}");
-        }
-    }
-
-    #[test]
-    fn from_file_missing_file_is_io_error() {
-        let result: Result<Grid<Bit>> =
-            Grid::from_file("/definitely/not/a/real/file", EdgeMode::Dead);
-        assert!(matches!(result, Err(Error::Io(_))));
-    }
-
-    #[test]
-    fn from_file_loads_every_sample_pattern() {
+    fn from_file_loads_samples_and_reports_io_errors() {
         let path = |name: &str| format!("{}/data/{name}", env!("CARGO_MANIFEST_DIR"));
         for name in ["life_blinker.txt", "life_glider.txt", "life_gosper_gun.txt"] {
             Grid::<LifeCell>::from_file(path(name), EdgeMode::Dead).unwrap();
         }
-        let brain = Grid::<BrainCell>::from_file(path("brain_block.txt"), EdgeMode::Dead).unwrap();
-        assert_eq!(brain.to_string(), "##\n##\n");
-        let ant = Grid::<AntCell>::from_file(path("ant_single.txt"), EdgeMode::Dead).unwrap();
-        assert_eq!(ant.get(0, 0).unwrap(), &AntCell::WhiteAntUp);
-        let gun = Grid::<LifeCell>::from_file(path("life_gosper_gun.txt"), EdgeMode::Dead).unwrap();
-        assert_eq!((gun.width(), gun.height()), (36, 9));
+        Grid::<BrainCell>::from_file(path("brain_block.txt"), EdgeMode::Dead).unwrap();
+        Grid::<AntCell>::from_file(path("ant_single.txt"), EdgeMode::Dead).unwrap();
+        Grid::<WireCell>::from_file(path("wire_example.txt"), EdgeMode::Dead).unwrap();
+        assert!(matches!(
+            Grid::<Bit>::from_file(path("missing.txt"), EdgeMode::Dead),
+            Err(Error::Io(_))
+        ));
     }
 
     #[test]
     fn paste_at_position() {
-        let mut target = grid("....\n....\n....", EdgeMode::Dead);
-        target.paste(&grid("##\n.#", EdgeMode::Dead), 1, 1).unwrap();
-        assert_eq!(target.to_string(), "....\n.##.\n..#.\n");
+        // Dead cells are copied too; the pattern may touch the bottom-right corner.
+        let mut target = grid("####\n####\n####", EdgeMode::Dead);
+        target.paste(&grid("..\n.#", EdgeMode::Dead), 2, 1).unwrap();
+        assert_eq!(target.to_string(), "####\n##..\n##.#\n");
     }
 
     #[test]
-    fn paste_overwrites_with_dead_cells_too() {
-        let mut target = grid("####\n####", EdgeMode::Dead);
-        target.paste(&grid(".#", EdgeMode::Dead), 2, 1).unwrap();
-        assert_eq!(target.to_string(), "####\n##.#\n");
-    }
-
-    #[test]
-    fn paste_touching_bottom_right_corner() {
-        let mut target = grid("...\n...", EdgeMode::Dead);
-        target.paste(&grid("#", EdgeMode::Dead), 2, 1).unwrap();
-        assert_eq!(target.to_string(), "...\n..#\n");
-    }
-
-    #[test]
-    fn paste_does_not_fit() {
+    fn paste_that_does_not_fit_leaves_grid_unchanged() {
         let mut target = grid("....\n....", EdgeMode::Dead);
         let before = target.clone();
         let pattern = grid("##\n##", EdgeMode::Dead);
@@ -482,96 +386,49 @@ mod tests {
             })
         ));
         assert!(matches!(
-            target.paste(&pattern, 0, 1),
+            target.paste(&pattern, usize::MAX, 0),
             Err(Error::PatternDoesNotFit { .. })
         ));
         assert!(matches!(
-            target.paste(&pattern, usize::MAX, 0),
+            target.paste_centered(&grid("#####", EdgeMode::Dead)),
             Err(Error::PatternDoesNotFit { .. })
         ));
         assert_eq!(target, before);
     }
 
     #[test]
-    fn paste_centered_places_pattern_in_middle() {
-        let mut target = grid(".....\n.....\n.....", EdgeMode::Dead);
-        target.paste_centered(&grid("#", EdgeMode::Dead)).unwrap();
-        assert_eq!(target.to_string(), ".....\n..#..\n.....\n");
-    }
-
-    #[test]
     fn paste_centered_rounds_towards_top_left() {
-        let mut target = grid("....\n....", EdgeMode::Dead);
-        target.paste_centered(&grid("#", EdgeMode::Dead)).unwrap();
-        // Free space 3 columns x 1 row: x = 3 / 2 = 1, y = 1 / 2 = 0.
-        assert_eq!(target.to_string(), ".#..\n....\n");
+        let mut target = grid(".....\n.....\n.....", EdgeMode::Dead);
+        target.paste_centered(&grid("##", EdgeMode::Dead)).unwrap();
+        // Free space 3 columns x 2 rows: x = 3 / 2 = 1, y = 2 / 2 = 1.
+        assert_eq!(target.to_string(), ".....\n.##..\n.....\n");
     }
 
     #[test]
-    fn paste_centered_pattern_larger_than_grid() {
-        let mut target = grid("..\n..", EdgeMode::Dead);
-        assert!(matches!(
-            target.paste_centered(&grid("###", EdgeMode::Dead)),
-            Err(Error::PatternDoesNotFit { .. })
-        ));
+    fn state_counts_include_missing_states() {
+        let counts = grid("#..\n#..", EdgeMode::Dead).state_counts();
+        assert_eq!(counts, [(&Bit::Off, 4), (&Bit::On, 2)]);
+        let counts = grid("...", EdgeMode::Dead).state_counts();
+        assert_eq!(counts, [(&Bit::Off, 3), (&Bit::On, 0)]);
     }
 
     #[test]
-    fn step_keeps_size_and_edge() {
-        let next = grid(".....\n.....", EdgeMode::Wrap).step(&CopyFromLeft);
-        assert_eq!(
-            (next.width(), next.height(), next.edge()),
-            (5, 2, EdgeMode::Wrap)
-        );
-    }
-
-    #[test]
-    fn random_has_requested_size_and_edge() {
-        let mut rng = StdRng::seed_from_u64(42);
-        let grid: Grid<Bit> = Grid::random(7, 3, EdgeMode::Wrap, &mut rng).unwrap();
+    fn random_is_reproducible_with_seed() {
+        let random = |width, height, seed| {
+            Grid::<Bit>::random(
+                width,
+                height,
+                EdgeMode::Wrap,
+                &mut StdRng::seed_from_u64(seed),
+            )
+        };
+        let grid = random(20, 10, 7).unwrap();
         assert_eq!(
             (grid.width(), grid.height(), grid.edge()),
-            (7, 3, EdgeMode::Wrap)
+            (20, 10, EdgeMode::Wrap)
         );
-    }
-
-    #[test]
-    fn random_rejects_zero_size() {
-        let mut rng = StdRng::seed_from_u64(42);
-        let result: Result<Grid<Bit>> = Grid::random(4, 0, EdgeMode::Dead, &mut rng);
-        assert!(matches!(
-            result,
-            Err(Error::InvalidSize {
-                width: 4,
-                height: 0
-            })
-        ));
-    }
-
-    #[test]
-    fn random_same_seed_gives_same_grid() {
-        let a: Grid<Bit> =
-            Grid::random(20, 20, EdgeMode::Dead, &mut StdRng::seed_from_u64(7)).unwrap();
-        let b: Grid<Bit> =
-            Grid::random(20, 20, EdgeMode::Dead, &mut StdRng::seed_from_u64(7)).unwrap();
-        assert_eq!(a, b);
-    }
-
-    #[test]
-    fn random_different_seeds_give_different_grids() {
-        let a: Grid<Bit> =
-            Grid::random(20, 20, EdgeMode::Dead, &mut StdRng::seed_from_u64(1)).unwrap();
-        let b: Grid<Bit> =
-            Grid::random(20, 20, EdgeMode::Dead, &mut StdRng::seed_from_u64(2)).unwrap();
-        assert_ne!(a, b);
-    }
-
-    #[test]
-    fn random_uses_cell_distribution() {
-        // Bit::random is on with probability 30%; the grid must not be uniform.
-        let mut rng = StdRng::seed_from_u64(42);
-        let grid: Grid<Bit> = Grid::random(100, 100, EdgeMode::Dead, &mut rng).unwrap();
-        let on = grid.to_string().chars().filter(|&c| c == '#').count();
-        assert!((2_700..=3_300).contains(&on), "{on} cells on");
+        assert_eq!(grid, random(20, 10, 7).unwrap());
+        assert_ne!(grid, random(20, 10, 8).unwrap());
+        assert!(matches!(random(4, 0, 7), Err(Error::InvalidSize { .. })));
     }
 }

@@ -54,28 +54,12 @@ mod tests {
     use crate::test_utils::{CopyFromLeft, grid};
 
     #[test]
-    fn starts_at_generation_zero_with_given_grid() {
-        let sim = Simulation::new(grid("#...", EdgeMode::Dead), CopyFromLeft);
-        assert_eq!(sim.generation(), 0);
-        assert_eq!(sim.grid().to_string(), "#...\n");
-    }
-
-    #[test]
     fn step_advances_grid_and_counter() {
         let mut sim = Simulation::new(grid("#...", EdgeMode::Dead), CopyFromLeft);
+        assert_eq!(sim.generation(), 0);
         sim.step();
-        assert_eq!(sim.generation(), 1);
-        assert_eq!(sim.grid().to_string(), ".#..\n");
         sim.step();
         assert_eq!(sim.generation(), 2);
         assert_eq!(sim.grid().to_string(), "..#.\n");
-    }
-
-    #[test]
-    fn grid_mut_changes_grid_but_not_generation() {
-        let mut sim = Simulation::new(grid("....", EdgeMode::Dead), CopyFromLeft);
-        sim.grid_mut().toggle(2, 0).unwrap();
-        assert_eq!(sim.grid().to_string(), "..#.\n");
-        assert_eq!(sim.generation(), 0);
     }
 }

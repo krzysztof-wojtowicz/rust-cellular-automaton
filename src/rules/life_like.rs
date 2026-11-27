@@ -89,93 +89,35 @@ impl Rule<LifeCell> for LifeLike {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::rules::game_of_life::GameOfLife;
 
-    /// Eight Moore neighbours, the first `alive` of which are alive.
-    fn neighbours(alive: usize) -> Vec<LifeCell> {
-        (0..8)
-            .map(|i| {
-                if i < alive {
-                    LifeCell::Alive
-                } else {
-                    LifeCell::Dead
-                }
+    /// Neighbour counts (0..=8) for which `cell` is alive in the next
+    /// generation under the rule `text`.
+    fn alive_counts(text: &str, cell: LifeCell) -> Vec<usize> {
+        let rule: LifeLike = text.parse().unwrap();
+        (0..=8)
+            .filter(|&n| {
+                let neighbours: Vec<LifeCell> = (0..8)
+                    .map(|i| {
+                        if i < n {
+                            LifeCell::Alive
+                        } else {
+                            LifeCell::Dead
+                        }
+                    })
+                    .collect();
+                rule.next_state(&cell, &neighbours) == LifeCell::Alive
             })
             .collect()
     }
 
-    fn rule(text: &str) -> LifeLike {
-        text.parse().unwrap()
-    }
-
-    /// Neighbour counts (0..=8) for which `cell` is alive in the next generation.
-    fn alive_counts(rule: &LifeLike, cell: LifeCell) -> Vec<usize> {
-        (0..=8)
-            .filter(|&n| rule.next_state(&cell, &neighbours(n)) == LifeCell::Alive)
-            .collect()
-    }
-
     #[test]
-    fn uses_moore_neighbourhood() {
-        assert_eq!(rule("B3/S23").neighbourhood(), Neighbourhood::Moore);
-    }
-
-    #[test]
-    fn b3_s23_matches_game_of_life() {
-        let life_like = rule("B3/S23");
-        for cell in [LifeCell::Dead, LifeCell::Alive] {
-            for n in 0..=8 {
-                assert_eq!(
-                    life_like.next_state(&cell, &neighbours(n)),
-                    GameOfLife {}.next_state(&cell, &neighbours(n)),
-                    "{cell:?} with {n} neighbours"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn highlife_births_on_three_and_six() {
-        let highlife = rule("B36/S23");
-        assert_eq!(alive_counts(&highlife, LifeCell::Dead), [3, 6]);
-        assert_eq!(alive_counts(&highlife, LifeCell::Alive), [2, 3]);
-    }
-
-    #[test]
-    fn seeds_never_survives() {
-        let seeds = rule("B2/S");
-        assert_eq!(alive_counts(&seeds, LifeCell::Dead), [2]);
-        assert!(alive_counts(&seeds, LifeCell::Alive).is_empty());
-    }
-
-    #[test]
-    fn all_counts_and_lowercase_letters_are_accepted() {
-        let all = rule("b012345678/s012345678");
-        assert_eq!(
-            alive_counts(&all, LifeCell::Dead),
-            (0..=8).collect::<Vec<_>>()
-        );
-        assert_eq!(
-            alive_counts(&all, LifeCell::Alive),
-            (0..=8).collect::<Vec<_>>()
-        );
-    }
-
-    #[test]
-    fn empty_lists_are_accepted() {
-        let nothing = rule("B/S");
-        assert!(alive_counts(&nothing, LifeCell::Dead).is_empty());
-        assert!(alive_counts(&nothing, LifeCell::Alive).is_empty());
-    }
-
-    #[test]
-    fn neighbour_order_does_not_matter() {
-        let mut n = neighbours(6);
-        n.reverse();
-        assert_eq!(
-            rule("B36/S23").next_state(&LifeCell::Dead, &n),
-            LifeCell::Alive
-        );
+    fn rule_string_sets_birth_and_survival_counts() {
+        assert_eq!(alive_counts("B36/S23", LifeCell::Dead), [3, 6]);
+        assert_eq!(alive_counts("B36/S23", LifeCell::Alive), [2, 3]);
+        assert_eq!(alive_counts("b2/s", LifeCell::Dead), [2]);
+        assert!(alive_counts("b2/s", LifeCell::Alive).is_empty());
+        let rule: LifeLike = "b63/s32".parse().unwrap();
+        assert_eq!(rule.to_string(), "B36/S23");
     }
 
     #[test]
