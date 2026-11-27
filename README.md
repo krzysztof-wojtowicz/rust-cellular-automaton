@@ -62,6 +62,23 @@ cargo run -- --rule life --file data/life_glider.txt --edge wrap
 | `-d, --delay`  | delay between generations in ms                     | `100`   |
 | `--help`       | show help (`-h` is taken by `--height`)             |         |
 
+### Sample patterns
+
+| File                       | Rule    | Description                                                        |
+|----------------------------|---------|--------------------------------------------------------------------|
+| `data/life_blinker.txt`    | `life`  | period-2 oscillator                                                |
+| `data/life_glider.txt`     | `life`  | glider                                                             |
+| `data/life_gosper_gun.txt` | `life`  | Gosper glider gun                                                  |
+| `data/brain_block.txt`     | `brain` | 2×2 block of on cells                                              |
+| `data/brain_glider.txt`    | `brain` | glider moving right, one cell per generation                       |
+| `data/brain_gliders.txt`   | `brain` | four gliders flying apart (collide with `--edge wrap`)             |
+| `data/brain_chaos.txt`     | `brain` | small seed that grows into chaotic activity                        |
+| `data/ant_single.txt`      | `ant`   | single ant on a white grid                                         |
+| `data/wire_example.txt`    | `wire`  | two clocks feeding a gate                                          |
+| `data/wire_clock.txt`      | `wire`  | loop with two electrons, emits a pulse every 13 generations        |
+| `data/wire_diodes.txt`     | `wire`  | clocks feeding a forward diode (passes) and a reverse one (blocks) |
+| `data/wire_gates.txt`      | `wire`  | OR and XOR gates fed with all input combinations                   |
+
 ## TUI
 
 | Key                | Action                                  |
@@ -97,6 +114,9 @@ cargo run -- --rule B36/S23 --edge wrap   # HighLife
 ```
 cargo run -- --rule wire --file data/wire_example.txt
 ```
+
+More circuits: `data/wire_clock.txt` (clock), `data/wire_diodes.txt` (diodes) and
+`data/wire_gates.txt` (OR and XOR gates) – see [Sample patterns](#sample-patterns).
 
 ## Features not described in the assignment
 

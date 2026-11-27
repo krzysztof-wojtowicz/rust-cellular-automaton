@@ -352,9 +352,23 @@ mod tests {
         for name in ["life_blinker.txt", "life_glider.txt", "life_gosper_gun.txt"] {
             Grid::<LifeCell>::from_file(path(name), EdgeMode::Dead).unwrap();
         }
-        Grid::<BrainCell>::from_file(path("brain_block.txt"), EdgeMode::Dead).unwrap();
+        for name in [
+            "brain_block.txt",
+            "brain_glider.txt",
+            "brain_gliders.txt",
+            "brain_chaos.txt",
+        ] {
+            Grid::<BrainCell>::from_file(path(name), EdgeMode::Dead).unwrap();
+        }
         Grid::<AntCell>::from_file(path("ant_single.txt"), EdgeMode::Dead).unwrap();
-        Grid::<WireCell>::from_file(path("wire_example.txt"), EdgeMode::Dead).unwrap();
+        for name in [
+            "wire_example.txt",
+            "wire_diodes.txt",
+            "wire_gates.txt",
+            "wire_clock.txt",
+        ] {
+            Grid::<WireCell>::from_file(path(name), EdgeMode::Dead).unwrap();
+        }
         assert!(matches!(
             Grid::<Bit>::from_file(path("missing.txt"), EdgeMode::Dead),
             Err(Error::Io(_))
