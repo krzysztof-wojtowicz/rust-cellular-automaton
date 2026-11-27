@@ -11,8 +11,10 @@ The project deadline is 03.12.2026
 
 ```
 src/
-├── main.rs               # terminal application: CLI arguments (clap), terminal setup
-├── tui.rs                # TUI (ratatui, The Elm Architecture): main loop, key handling, drawing
+├── main.rs               # terminal application: CLI arguments (clap), building the starting
+│                         #   grid, terminal setup/restore, printing errors and the exit code
+├── tui.rs                # TUI (ratatui + crossterm, The Elm Architecture): main loop,
+│                         #   key handling, drawing (grid, progress bar, side panel, chart)
 ├── lib.rs                # library root: module declarations and re-exports
 ├── error.rs              # Error enum (thiserror) and Result alias
 ├── cell.rs               # Cell trait: state of a single cell, char conversion, random state, colours
@@ -31,11 +33,12 @@ src/
 └── test_utils.rs         # helpers shared by unit tests (compiled only for tests)
 data/                     # sample patterns: life_blinker, life_glider, life_gosper_gun,
                           #   brain_block, ant_single, wire_example
+ADDITIONS                 # identifiers of the implemented extra features
 ```
 
 The library (`lib.rs` and its modules) contains all simulation logic;
-the application (`main.rs`) only parses arguments, runs the main loop and prints to the terminal.
-Each module contains its own unit tests (`cargo test`).
+the application (`main.rs` and its `tui` module) only parses arguments, runs the main loop
+and draws to the terminal. Each module contains its own unit tests (`cargo test`).
 
 ### Neighbour order
 
@@ -57,8 +60,7 @@ Rules receive neighbour states in the order of `Neighbourhood::neighbours()`:
 
 Every cell type defines its colours in the library through the required
 `Cell::style` method (a ratatui `Style`); the application only draws each
-symbol with the style its cell returns. The background marks the state and
-the foreground keeps the symbol readable on it:
+symbol with the style its cell returns. The background marks the state:
 
 | Automaton             | Background                                                         |
 |-----------------------|--------------------------------------------------------------------|
@@ -83,6 +85,35 @@ cargo run -- --rule life --file data/life_glider.txt --width 20 --height 20 --ed
 | `-s, --steps`     | number of generations                         | `10`    |
 | `-d, --delay`     | delay between generations in ms               | `1000`  |
 | `--help`          | show help                                     |         |
+
+`-h` is taken by `--height`, so help is available only as `--help`.
+Library errors (unreadable file, unknown symbol, pattern larger than the grid, invalid rule, …)
+are printed as `error: <message>` and the program exits with a non-zero code.
+
+## TUI
+
+The simulation runs in a full-screen terminal interface built with `ratatui` and `crossterm`.
+The screen is split into the simulation view on the left and a side panel on the right:
+
+- **Simulation** – the grid in a box centred in the view, and a progress bar with the
+  current generation (`Generation n/steps`) below it,
+- **Info** – run state (`Running` in green / `Paused` in red), rule, current delay,
+  grid size, edge mode, and the cursor position with the state of the cell under it,
+- **Controls** – the key bindings,
+- **Cell states** – the cell state distribution chart (see below).
+
+| Key                 | Action                                                         |
+|---------------------|----------------------------------------------------------------|
+| `Space`             | pause / resume                                                 |
+| `n`                 | compute one generation (while paused)                          |
+| `+` (or `=`) / `-`  | faster / slower: halve / double the delay (10 ms – 10 s)       |
+| arrows              | move the cursor (highlighted in magenta)                       |
+| `Enter`             | switch the cell under the cursor to its next state             |
+| `q`, `Ctrl+C`       | quit                                                           |
+
+The cell under the cursor cycles through the states of its automaton in the order of
+`Cell::STATES` (e.g. off → on → dying → off in Brian's Brain); toggling a cell does not
+change the generation counter. The simulation ends after `--steps` generations or on `q`.
 
 ## Life-like rules (B/S notation)
 
@@ -124,7 +155,52 @@ along wires into a gate on the right, whose output is the wire leading off to th
 cargo run -- --rule wire --file data/wire_example.txt --width 30 --height 15 --steps 60 --delay 200
 ```
 
-<!-- TODO (end of project): "Features not described in the assignment" section -->
+## Features not described in the assignment
+
+### Cell state distribution chart
+
+The bottom of the side panel holds the **Cell states** box: a horizontal bar chart showing
+what share of the grid is in each state of the running automaton. There is one bar per state,
+labelled with the state's name (e.g. `Off`, `On`, `Dying`) and showing its share of all
+cells in percent with one decimal place (e.g. `12.5%`). The bars are scaled to the size of
+the whole grid, so a bar across the whole width means 100% of the cells.
+
+- The chart is redrawn on every frame, so it follows each generation as well as cells
+  changed by hand with the cursor.
+- Every state is listed, also those with no cells at the moment (shown with `0.0%`),
+  so the bars keep their places from frame to frame.
+- The box grows with the number of states: 2 bars for Game of Life and B/S rules,
+  3 for Brian's Brain, 4 for WireWorld and 10 for Langton's Ant.
+- Like the colours, the data comes from the library: every cell type lists its states in
+  `Cell::STATES` (in the order they are shown), and `Grid::state_counts` returns how many
+  cells are in each of them. The application only turns the counts into bars.
+
+The chart makes it easy to see how an automaton behaves over time, for example the
+population of Game of Life settling down, the constant ratio of on and dying cells in
+Brian's Brain, or the black area left behind by Langton's ant growing.
+
+### Other additions
+
+- **Scrollable grid view** – a grid larger than the terminal is shown in a viewport with
+  scrollbars on the box border; the view scrolls to follow the cursor and adapts when the
+  terminal is resized.
+- **Progress bar** with the current generation out of `--steps`.
+- **Info panel** showing the run state, the options the simulation was started with,
+  the current delay and the state of the cell under the cursor.
+- **Random grids per automaton** – each cell type picks its own distribution for random
+  grids (`Cell::random`), so that random grids are interesting to watch: Game of Life
+  and B/S rules 30% alive; Brian's Brain 70% off, 20% on, 10% dying; WireWorld 50% empty,
+  40% conductor, 5% heads, 5% tails; Langton's Ant white cells with an ant facing a random
+  direction on 1% of them.
+- **Many Langton's ants** – any number of ants can walk on the grid at once. An ant may
+  move onto a cell whose own ant is leaving it in the same step (e.g. two ants swapping
+  places, or one ant following another): the cell flips its colour and takes over the
+  arriving ant. When several ants move onto the same cell in one step, the first one in
+  neighbour order (up, right, down, left) takes the cell and the others disappear.
+- **Rule names ignore case** (`--rule Life`, `--rule BRAIN`), and so does `--edge`.
+- **Extra error** `InvalidSize` for a grid with zero width or height.
+- Pattern files with Windows (`CRLF`) line endings are accepted.
+
 <!-- TODO (end of project): "Favourite module" section with justification -->
 
 ---

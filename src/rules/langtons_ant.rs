@@ -120,8 +120,8 @@ impl Cell for AntCell {
 /// An ant turns right on a white cell and left on a black one, flips the
 /// colour of its cell and steps forward. Cells update independently: the cell
 /// an ant stands on only flips its colour, and the neighbouring cell the ant
-/// moves onto takes the ant over. An ant leaving the grid in `Dead` edge mode
-/// disappears.
+/// moves onto takes the ant over (also when its own ant is leaving it in the
+/// same step). An ant leaving the grid in `Dead` edge mode disappears.
 pub struct LangtonsAnt {}
 
 impl Rule<AntCell> for LangtonsAnt {
@@ -130,23 +130,24 @@ impl Rule<AntCell> for LangtonsAnt {
     }
 
     fn next_state(&self, cell: &AntCell, neighbours: &[AntCell]) -> AntCell {
+        // Grouped by the cell's colour in the next generation: unchanged
+        // without an ant, flipped if its ant leaves. An arriving ant keeps
+        // that colour and faces the way it moved.
         match cell {
-            // Ant arriving keeps the cell's colour and faces the way it moved
-            AntCell::White => {
-                arriving_ant(neighbours).map_or(AntCell::White, |(on_white, _)| on_white)
-            }
-            AntCell::Black => {
-                arriving_ant(neighbours).map_or(AntCell::Black, |(_, on_black)| on_black)
-            }
-            // Ant leaving cell => change color
-            AntCell::WhiteAntUp
-            | AntCell::WhiteAntRight
-            | AntCell::WhiteAntDown
-            | AntCell::WhiteAntLeft => AntCell::Black,
-            AntCell::BlackAntUp
+            AntCell::White
+            | AntCell::BlackAntUp
             | AntCell::BlackAntRight
             | AntCell::BlackAntDown
-            | AntCell::BlackAntLeft => AntCell::White,
+            | AntCell::BlackAntLeft => {
+                arriving_ant(neighbours).map_or(AntCell::White, |(on_white, _)| on_white)
+            }
+            AntCell::Black
+            | AntCell::WhiteAntUp
+            | AntCell::WhiteAntRight
+            | AntCell::WhiteAntDown
+            | AntCell::WhiteAntLeft => {
+                arriving_ant(neighbours).map_or(AntCell::Black, |(_, on_black)| on_black)
+            }
         }
     }
 }
@@ -267,6 +268,25 @@ mod tests {
         for cell in [BlackAntUp, BlackAntRight, BlackAntDown, BlackAntLeft] {
             assert_eq!(LangtonsAnt {}.next_state(&cell, &vec![White; 4]), White);
         }
+    }
+
+    #[test]
+    fn ant_arrives_on_cell_its_ant_is_leaving() {
+        // The leaving ant flips the colour, the arriving one lands on the new colour.
+        assert_eq!(next_with(WhiteAntUp, 0, WhiteAntRight), BlackAntDown);
+        assert_eq!(next_with(BlackAntUp, 3, WhiteAntUp), WhiteAntRight);
+    }
+
+    #[test]
+    fn ants_swapping_cells_both_survive() {
+        let grid = parse("^v", EdgeMode::Dead).step(&LangtonsAnt {});
+        assert_eq!(grid.to_string(), "LR\n");
+    }
+
+    #[test]
+    fn ant_follows_another_ant() {
+        let grid = parse(">.\n^.", EdgeMode::Dead).step(&LangtonsAnt {});
+        assert_eq!(grid.to_string(), "#.\nD>\n");
     }
 
     #[test]
