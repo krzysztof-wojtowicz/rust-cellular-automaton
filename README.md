@@ -3,7 +3,7 @@
 A framework and a terminal application for running cellular automaton simulations.
 Homework assignment for the Programming in Rust course @ WUT.
 
-[Instructions (ENG)](./lab_6_EN.pdf) · [Instructions (PL)](./lab_6_PL.pdf)
+[Instructions (ENG)](task_EN.pdf) · [Instructions (PL)](task_PL.pdf)
 
 ## Project structure
 
